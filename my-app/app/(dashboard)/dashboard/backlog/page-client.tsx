@@ -1,5 +1,9 @@
 "use client"
 
+import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
+
+import { fetchWorkspaceItems, fetchWorkspaceTaskMutation, subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
+
 import { isOverdueWorkItem } from "./types"
 import { hasCompletedTaskParent, isTaskCompletionLocked } from "@/lib/task-completion"
 
@@ -148,6 +152,7 @@ export function BacklogPageClient({
   initialItems,
 }: BacklogPageClientProps) {
   const router = useRouter()
+  const tabActive = React.useContext(WorkspaceTabActive)
   const taskReadOnly = useTaskReadOnly()
   const initialProject = React.useMemo(
     () =>
@@ -339,19 +344,11 @@ export function BacklogPageClient({
       }
 
       try {
-        const itemsResponse = await fetch(`/api/backlog-items?projectId=${selectedProjectId}&limit=500`, {
-          cache: "no-store",
-        })
-
-        if (!itemsResponse.ok) {
-          throw new Error("Failed to load backlog items")
-        }
-
-        const data = (await itemsResponse.json()) as { items: BacklogApiItem[] }
+        const fetchedItems = await fetchWorkspaceItems(selectedProjectId)
         const projectCode = getDashboardProjectCode(selectedProject)
 
         if (!cancelled) {
-          setItems(mapApiItems(data.items, projectCode))
+          setItems(mapApiItems(fetchedItems, projectCode))
         }
       } catch (error) {
         console.error(error)
@@ -366,6 +363,25 @@ export function BacklogPageClient({
       window.removeEventListener(PROJECT_CHANGE_EVENT, loadItems)
     }
   }, [currentUser, initialSelectedProjectId, router])
+
+  React.useEffect(() => {
+    if (!activeProjectId) return
+    let cancelled = false
+    let latest = 0
+    const unsubscribe = subscribeWorkspaceTasks(activeProjectId, async () => {
+      const request = ++latest
+      try {
+        const updated = await fetchWorkspaceItems(activeProjectId)
+        if (!cancelled && request === latest) {
+          const project = findDashboardProject(activeProjectId)
+          setItems(mapApiItems(updated, getDashboardProjectCode(project)))
+        }
+      } catch (error) {
+        if (!cancelled) console.error("Could not refresh backlog items", error)
+      }
+    }, ["/dashboard/backlog"])
+    return () => { cancelled = true; unsubscribe() }
+  }, [activeProjectId])
 
   const resetForm = () => {
     setTitle("")
@@ -405,7 +421,7 @@ export function BacklogPageClient({
 
     try {
       setIsCreatingTask(true)
-      const response = await fetch("/api/backlog-items", {
+      const response = await fetchWorkspaceTaskMutation("/api/backlog-items", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -456,7 +472,7 @@ export function BacklogPageClient({
     )
 
     try {
-      const response = await fetch(`/api/backlog-items/${id}`, {
+      const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -487,7 +503,7 @@ export function BacklogPageClient({
     )
 
     try {
-      const response = await fetch(`/api/backlog-items/${id}`, {
+      const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -519,7 +535,7 @@ export function BacklogPageClient({
     )
 
     try {
-      const response = await fetch(`/api/backlog-items/${id}`, {
+      const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -568,7 +584,7 @@ export function BacklogPageClient({
     )
 
     try {
-      const response = await fetch(`/api/backlog-items/${editingItemId}`, {
+      const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${editingItemId}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -608,7 +624,7 @@ export function BacklogPageClient({
       setItems(nextItems)
 
       try {
-        const response = await fetch(`/api/backlog-items/${todo.id}/archive`, {
+        const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${todo.id}/archive`, {
           method: "POST",
         })
 
@@ -748,7 +764,7 @@ export function BacklogPageClient({
       }
 
       if (Object.keys(patchPayload).length > 0) {
-        void fetch(`/api/backlog-items/${todoId}`, {
+        void fetchWorkspaceTaskMutation(`/api/backlog-items/${todoId}`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
@@ -785,7 +801,7 @@ export function BacklogPageClient({
         setIsCreatingSubtask(true)
         setCreateSubtaskError(null)
 
-        const response = await fetch(`/api/backlog-items/${parentTodo.id}/subtasks`, {
+        const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${parentTodo.id}/subtasks`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -861,7 +877,7 @@ export function BacklogPageClient({
         )
       )
 
-      const response = await fetch(`/api/backlog-items/${subtaskId}`, {
+      const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${subtaskId}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -985,7 +1001,7 @@ export function BacklogPageClient({
         await Promise.all(
           rootItemsToPersist
             .map((item) =>
-              fetch(`/api/backlog-items/${item.id}`, {
+              fetchWorkspaceTaskMutation(`/api/backlog-items/${item.id}`, {
                 method: "PATCH",
                 headers: {
                   "Content-Type": "application/json",
@@ -1114,7 +1130,7 @@ export function BacklogPageClient({
       />
 
       <CreateWorkItemDialog
-        open={open}
+        open={tabActive && (open)}
         onOpenChange={setOpen}
         title={title}
         titleError={createTaskError}
@@ -1143,7 +1159,7 @@ export function BacklogPageClient({
 
       {canEditTaskFields ? (
         <EditWorkItemDialog
-          open={editOpen}
+          open={tabActive && (editOpen)}
           onOpenChange={setEditOpen}
           title={editTitle}
           description={editDescription}

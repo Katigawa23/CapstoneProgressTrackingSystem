@@ -26,9 +26,14 @@ export type SurveyQuestion = {
   maxFiles?: number
 }
 export type SurveySection = { id: string; title: string; description: string; image?: string; video?: string }
-export type SurveySettings = { confirmation: string; collectEmail: boolean; requireSignIn: boolean; limitOne: boolean }
+export const respondentFieldTypes = { text: "Short Text", number: "Number", choice: "Multiple Choice", dropdown: "Dropdown" } as const
+export type RespondentField = {
+  id: string; label: string; type: keyof typeof respondentFieldTypes; required: boolean; options?: string[]
+}
+export type RespondentAccess = "sti" | "mixed"
+export type SurveySettings = { confirmation: string; collectEmail: boolean; requireSignIn: boolean; limitOne: boolean; respondentAccess?: RespondentAccess }
 export type SurveyDefinition = {
-  title: string; purpose: string; questions: SurveyQuestion[]; sections?: SurveySection[]; settings?: SurveySettings
+  title: string; purpose: string; questions: SurveyQuestion[]; sections?: SurveySection[]; settings?: SurveySettings; respondentFields?: RespondentField[]
 }
 export type SurveyAnswer = string | string[] | Record<string, string | string[]> | null
 export const defaultSections: SurveySection[] = [{ id: "main", title: "", description: "" }]
@@ -43,6 +48,30 @@ export function isSurveyId(value: unknown): value is string {
 
 export function isSurveyEmail(value: unknown): value is string {
   return typeof value === "string" && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+}
+
+export function isStiSurveyRespondent(user?: { id: string; email: string } | null) {
+  return Boolean(user && !user.id.startsWith("tester-") && isSurveyEmail(user.email) &&
+    user.email.toLowerCase().endsWith("@alabang.sti.edu.ph"))
+}
+
+export function validateRespondentInfo(fields: RespondentField[], input: unknown) {
+  const raw = input && typeof input === "object" && !Array.isArray(input) ? input as Record<string, unknown> : {}
+  const values: Record<string, string> = {}
+  const errors: Record<string, string> = {}
+  for (const field of fields) {
+    const answer = raw[field.id]
+    const value = typeof answer === "string" ? answer.trim() : ""
+    if (!value) {
+      if (field.required) errors[field.id] = "This field is required."
+    } else if (value.length > 500) errors[field.id] = "Use 500 characters or fewer."
+    else if (field.type === "number" && (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value) || !Number.isFinite(Number(value)))) {
+      errors[field.id] = "Enter a valid number."
+    } else if ((field.type === "choice" || field.type === "dropdown") && !field.options?.includes(value)) {
+      errors[field.id] = "Select an available option."
+    } else values[field.id] = value
+  }
+  return { values, errors }
 }
 
 const trimmed = (value: unknown, limit: number) => typeof value === "string" && value.length <= limit ? value.trim() : ""
@@ -84,11 +113,26 @@ export function readSurveyDefinition(input: unknown, draft = false): SurveyDefin
       image: draft ? trimmed(section.image, 1000) : image, video: draft ? trimmed(section.video, 1000) : video,
     })
   }
+  const respondentAccess = raw.settings?.respondentAccess
+  if (respondentAccess !== undefined && respondentAccess !== "sti" && respondentAccess !== "mixed") return null
   const settings: SurveySettings = {
     confirmation: trimmed(raw.settings?.confirmation, 1000) || defaultSurveySettings.confirmation,
-    collectEmail: raw.settings?.collectEmail === true,
-    requireSignIn: raw.settings?.requireSignIn === true || raw.settings?.limitOne === true,
-    limitOne: raw.settings?.limitOne === true,
+    collectEmail: Boolean(respondentAccess) || raw.settings?.collectEmail === true,
+    requireSignIn: respondentAccess ? respondentAccess === "sti" : raw.settings?.requireSignIn === true || raw.settings?.limitOne === true,
+    limitOne: respondentAccess !== "mixed" && raw.settings?.limitOne === true,
+    ...(respondentAccess ? { respondentAccess } : {}),
+  }
+  if (raw.respondentFields !== undefined && (!Array.isArray(raw.respondentFields) || raw.respondentFields.length > 20)) return null
+  const respondentFields: RespondentField[] = []
+  for (const field of raw.respondentFields ?? []) {
+    if (!field || !isSurveyId(field.id) || respondentFields.some(({ id }) => id === field.id) ||
+        !Object.hasOwn(respondentFieldTypes, field.type)) return null
+    const label = trimmed(field.label, 120)
+    const options = strings(field.options)
+    if (!draft && (!label || ((field.type === "choice" || field.type === "dropdown") &&
+        (options.length < 2 || options.some((option) => !option) || new Set(options).size !== options.length)))) return null
+    respondentFields.push({ id: field.id, label, type: field.type, required: field.required === true,
+      ...((field.type === "choice" || field.type === "dropdown") ? { options } : {}) })
   }
   const questions: SurveyQuestion[] = []
   for (const question of raw.questions) {
@@ -132,7 +176,7 @@ export function readSurveyDefinition(input: unknown, draft = false): SurveyDefin
     if (item.type === "time") item.duration = question.duration === true
     questions.push(item)
   }
-  return { title, purpose, questions, sections, settings }
+  return { title, purpose, questions, sections, settings, respondentFields }
 }
 
 export function nextSurveySection(survey: SurveyDefinition, current: string, answers: unknown[]) {
@@ -235,11 +279,13 @@ export function encodeSurveyCsvRows(rows: string[][]) {
   return rows.map((row) => row.map(cell).join(",")).join("\r\n")
 }
 
-export function surveyCsv(survey: SurveyDefinition, rows: { submittedAt: string; email?: string | null; answers: SurveyAnswer[] }[], includeHeader = true) {
+export function surveyCsv(survey: SurveyDefinition, rows: { submittedAt: string; email?: string | null; answers: SurveyAnswer[]; respondentInfo?: Record<string, string> }[], includeHeader = true) {
   const withEmail = survey.settings?.collectEmail === true || rows.some((row) => row.email)
+  const fields = survey.respondentFields ?? []
   return encodeSurveyCsvRows([
-    ...(includeHeader ? [["Submitted at", ...(withEmail ? ["Email"] : []), ...survey.questions.map(({ label }) => label)]] : []),
+    ...(includeHeader ? [["Submitted at", ...(withEmail ? ["Email"] : []), ...fields.map(({ label }) => label), ...survey.questions.map(({ label }) => label)]] : []),
     ...rows.map((row) => [new Date(row.submittedAt).toISOString(), ...(withEmail ? [row.email ?? ""] : []),
+      ...fields.map(({ id }) => row.respondentInfo?.[id] ?? ""),
       ...survey.questions.map((question, index) => displaySurveyAnswer(row.answers[index], question))]),
   ])
 }

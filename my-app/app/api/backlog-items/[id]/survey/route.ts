@@ -73,7 +73,11 @@ export async function PUT(request: Request, { params }: Context) {
     }
     const definition = readSurveyDefinition(body, body?.action === "draft")
     if (!definition || (body.action !== "draft" && body.action !== "publish")) {
-      return NextResponse.json({ error: "Check the title, questions, answer options, and section media before publishing." }, { status: 400 })
+      return NextResponse.json({ error: "Check the title, respondent fields, questions, answer options, and section media before publishing." }, { status: 400 })
+    }
+    if (definition.settings && !definition.settings.respondentAccess) {
+      definition.settings.respondentAccess = definition.settings.requireSignIn ? "sti" : "mixed"
+      definition.settings.collectEmail = true
     }
     const task = await getBacklogCompletionLock(id)
     if (!task || task.completed || task.ancestorCompleted || !(await saveTaskSurvey(id, token, access.user.id, definition, body.action === "publish"))) {

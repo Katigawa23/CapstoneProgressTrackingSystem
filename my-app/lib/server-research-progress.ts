@@ -37,6 +37,7 @@ export function ensureResearchProgressSchema() {
     alter table task_surveys add column if not exists configuration jsonb not null default '{}';
     alter table task_survey_responses
       add column if not exists email text,
+      add column if not exists respondent_info jsonb not null default '{}',
       add column if not exists respondent_user_id text;
     create unique index if not exists task_survey_one_respondent_idx
       on task_survey_responses(task_id, respondent_user_id) where respondent_user_id is not null;

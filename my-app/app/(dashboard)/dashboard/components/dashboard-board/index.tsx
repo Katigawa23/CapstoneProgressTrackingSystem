@@ -1,5 +1,7 @@
 "use client"
 
+import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
+
 import { canTransitionTaskStatus } from "@/lib/task-status-transitions"
 import { ProjectWorkflowContext } from "@/lib/project-workflow-client"
 import { TaskResearchProgress } from "./task-research-progress"
@@ -105,6 +107,7 @@ function formatAttachmentLimit(limit: number) {
 export function DashboardBoard({
   supportsResearchTracking,
   todos: incomingTodos,
+  visibleTodos,
   openTodoId = null,
   onTaskDialogClose,
   renderColumns = true,
@@ -129,6 +132,7 @@ export function DashboardBoard({
   onArchiveTodo,
 }: DashboardBoardProps) {
   const isMobile = useIsMobile()
+  const tabActive = React.useContext(WorkspaceTabActive)
   const isStudent = useRole() === "student"
   const workflow = React.useContext(ProjectWorkflowContext)
   const projectTransitions = workflow?.transitions
@@ -139,6 +143,7 @@ export function DashboardBoard({
     [incomingTodos]
   )
   const [selectedTodo, setSelectedTodo] = React.useState<TodoItem | null>(null)
+  const openedLinkTask = React.useRef<string | null>(null)
   const [openTarget, setOpenTarget] = React.useState<"default" | "comments">(
     "default"
   )
@@ -209,8 +214,10 @@ export function DashboardBoard({
 
   React.useEffect(() => {
     if (!openTodoId) {
+      openedLinkTask.current = null
       return
     }
+    if (openedLinkTask.current === openTodoId) return
 
     const todoToOpen = todos.find((todo) => todo.id === openTodoId)
 
@@ -218,6 +225,7 @@ export function DashboardBoard({
       return
     }
 
+    openedLinkTask.current = openTodoId
     setOpenTarget("default")
     setSelectedTodo(todoToOpen)
   }, [openTodoId, todos])
@@ -1322,10 +1330,10 @@ export function DashboardBoard({
 
   const getColumnTodos = React.useCallback(
     (columnId: TodoItem["status"]) =>
-      todos
+      (visibleTodos ?? todos)
         .filter((todo) => todo.status === columnId && !todo.parentId)
         .sort(compareTasksByPriority),
-    [todos]
+    [todos, visibleTodos]
   )
 
   const [dragSource, setDragSource] = React.useState<TodoItem["status"] | null>(null)
@@ -1492,7 +1500,7 @@ export function DashboardBoard({
       </div>
       ) : null}
 
-      <Dialog open={selectedTodo !== null} onOpenChange={handleDialogOpenChange}>
+      <Dialog open={tabActive && (selectedTodo !== null)} onOpenChange={handleDialogOpenChange}>
         {selectedTodo ? (
           <DialogContent className="h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden border-[var(--board-column-border)] bg-[var(--board-dialog-bg)] p-0 shadow-[var(--board-dialog-shadow)] transition-[background-color,border-color,box-shadow] duration-300 sm:h-[90dvh] sm:w-[94vw] sm:max-w-none lg:h-[88dvh] lg:w-[90vw]">
             <DialogHeader className="sr-only">
@@ -1767,7 +1775,7 @@ export function DashboardBoard({
       </Dialog>
 
       <AlertDialog
-        open={canAccessComments && pendingDeleteComment !== null && pendingDeleteComment.backlogItemId === selectedTodo?.id}
+        open={tabActive && (canAccessComments && pendingDeleteComment !== null && pendingDeleteComment.backlogItemId === selectedTodo?.id)}
         onOpenChange={(open) => {
           if (!open && !deletingCommentRef.current) {
             setPendingDeleteComment(null)
@@ -1798,7 +1806,7 @@ export function DashboardBoard({
       </AlertDialog>
 
       <AlertDialog
-        open={isEmptySubmissionAlertOpen}
+        open={tabActive && (isEmptySubmissionAlertOpen)}
         onOpenChange={setIsEmptySubmissionAlertOpen}
       >
         <AlertDialogContent className="max-w-md rounded-[2px] border-slate-200 dark:border-[var(--border)] dark:bg-[var(--card)]">
@@ -1826,7 +1834,7 @@ export function DashboardBoard({
       </AlertDialog>
 
       <AlertDialog
-        open={pendingArchiveTodo !== null}
+        open={tabActive && (pendingArchiveTodo !== null)}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             setPendingArchiveTodo(null)
@@ -1883,7 +1891,7 @@ export function DashboardBoard({
       </AlertDialog>
 
       <AlertDialog
-        open={pendingDeleteSubmission !== null}
+        open={tabActive && (pendingDeleteSubmission !== null)}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             setPendingDeleteSubmission(null)
@@ -1922,7 +1930,7 @@ export function DashboardBoard({
       </AlertDialog>
 
       <AlertDialog
-        open={pendingArchiveLink !== null}
+        open={tabActive && (pendingArchiveLink !== null)}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             setPendingArchiveLink(null)

@@ -1,5 +1,8 @@
 "use client"
 
+import { fetchWorkspaceItems, fetchWorkspaceTaskMutation, subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
+import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -116,6 +119,7 @@ export function DashboardBoardPageClient({
 }: DashboardBoardPageClientProps) {
   const router = useRouter()
   const taskReadOnly = useTaskReadOnly()
+  const tabActive = React.useContext(WorkspaceTabActive)
   const searchParams = useSearchParams()
   const openTaskId = searchParams.get("taskId")
   const requestedProjectId = searchParams.get("projectId")
@@ -250,17 +254,8 @@ export function DashboardBoardPageClient({
 
   const fetchTodosForProject = React.useCallback(
     async (projectId: string) => {
-      const response = await fetch(`/api/backlog-items?projectId=${projectId}&limit=500`, {
-        cache: "no-store",
-      })
-
-      if (!response.ok) {
-        throw new Error("Failed to load backlog items")
-      }
-
-      const data = (await response.json()) as { items: BacklogApiItem[] }
       return mapBacklogItemsToTodos(
-        data.items,
+        await fetchWorkspaceItems(projectId),
         getCurrentProjectCode(projectId)
       )
     },
@@ -435,7 +430,7 @@ export function DashboardBoardPageClient({
         )
       })
       try {
-        const response = await fetch(`/api/backlog-items/${todoId}`, {
+        const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${todoId}`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
@@ -599,7 +594,7 @@ export function DashboardBoardPageClient({
       try {
         for (const todo of todosToPersist) {
           if (previousTodos.find((previous) => previous.id === todo.id)?.status === "completed") continue
-          const response = await fetch(`/api/backlog-items/${todo.id}`, {
+          const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${todo.id}`, {
             method: "PATCH",
             headers: {
               "Content-Type": "application/json",
@@ -654,7 +649,7 @@ export function DashboardBoardPageClient({
       )
 
       if (typeof updates.description === "string") {
-        void fetch(`/api/backlog-items/${todoId}`, {
+        void fetchWorkspaceTaskMutation(`/api/backlog-items/${todoId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ description: updates.description }),
@@ -705,7 +700,7 @@ export function DashboardBoardPageClient({
       broadcastDashboardActivitySync({ itemId: todoId, assigneeId })
 
       try {
-        const response = await fetch(`/api/backlog-items/${todoId}`, {
+        const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${todoId}`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
@@ -768,7 +763,7 @@ export function DashboardBoardPageClient({
       )
 
       try {
-        const response = await fetch(`/api/backlog-items/${subtaskId}`, {
+        const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${subtaskId}`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
@@ -826,7 +821,7 @@ export function DashboardBoardPageClient({
       })
 
       try {
-        const response = await fetch(`/api/backlog-items/${todo.id}/archive`, {
+        const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${todo.id}/archive`, {
           method: "POST",
         })
 
@@ -882,7 +877,7 @@ export function DashboardBoardPageClient({
 
     try {
       setIsCreatingTask(true)
-      const response = await fetch("/api/backlog-items", {
+      const response = await fetchWorkspaceTaskMutation("/api/backlog-items", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -996,31 +991,42 @@ export function DashboardBoardPageClient({
 
     let cancelled = false
     let isSyncing = false
+    let lastRefresh = 0
+    let refreshFailures = 0
+    let nextRefreshAt = 0
 
-    const syncBoardData = async () => {
+    const syncBoardData = async (mutation = false) => {
       if (
         cancelled ||
-        isSyncing ||
+        (isSyncing && !mutation) ||
+        (!tabActive && !mutation) ||
         statusSaveInFlightRef.current ||
         isMovingTodoRef.current ||
+        !navigator.onLine ||
         document.hidden ||
-        Date.now() < localMutationGuardUntilRef.current
+        (!mutation && Date.now() < Math.max(nextRefreshAt, localMutationGuardUntilRef.current))
       ) {
         return
       }
 
       isSyncing = true
+      const refresh = ++lastRefresh
       const mutationRevision = boardMutationRevisionRef.current
 
       try {
         const nextTodos = await fetchTodosForProject(selectedProjectId)
+        if (!cancelled && refresh === lastRefresh) {
+          refreshFailures = 0
+          nextRefreshAt = 0
+        }
 
         if (
           cancelled ||
+          refresh !== lastRefresh ||
           statusSaveInFlightRef.current ||
           isMovingTodoRef.current ||
           mutationRevision !== boardMutationRevisionRef.current ||
-          Date.now() < localMutationGuardUntilRef.current
+          (!mutation && Date.now() < localMutationGuardUntilRef.current)
         ) {
           return
         }
@@ -1028,15 +1034,18 @@ export function DashboardBoardPageClient({
         setTodos((currentTodos) =>
           areTodoListsEqual(currentTodos, nextTodos) ? currentTodos : nextTodos
         )
-      } catch (error) {
-        if (!cancelled) {
-          console.error("Failed to sync board data", error)
+      } catch {
+        if (!cancelled && refresh === lastRefresh) {
+          refreshFailures += 1
+          nextRefreshAt = Date.now() + Math.min(60_000, BOARD_REALTIME_REFRESH_INTERVAL_MS * 2 ** Math.min(refreshFailures, 4))
+          if (refreshFailures === 1) console.warn("Board refresh unavailable. Showing the last loaded data.")
         }
       } finally {
-        isSyncing = false
+        if (refresh === lastRefresh) isSyncing = false
       }
     }
 
+    const unsubscribe = subscribeWorkspaceTasks(selectedProjectId, () => void syncBoardData(true), ["/dashboard/board", "/coordinator/board"])
     const intervalId = window.setInterval(
       () => void syncBoardData(),
       BOARD_REALTIME_REFRESH_INTERVAL_MS
@@ -1048,13 +1057,20 @@ export function DashboardBoardPageClient({
     }
 
     document.addEventListener("visibilitychange", handleVisibilityChange)
+    const handleOnline = () => {
+      nextRefreshAt = 0
+      void syncBoardData()
+    }
+    window.addEventListener("online", handleOnline)
 
     return () => {
       cancelled = true
+      unsubscribe()
       window.clearInterval(intervalId)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
+      window.removeEventListener("online", handleOnline)
     }
-  }, [fetchTodosForProject, selectedProjectId])
+  }, [fetchTodosForProject, selectedProjectId, tabActive])
 
   const handleCreateSubtask = React.useCallback(
     async (
@@ -1089,7 +1105,7 @@ export function DashboardBoardPageClient({
       try {
         setIsCreatingSubtask(true)
         setCreateSubtaskError(null)
-        const response = await fetch(`/api/backlog-items/${parentTodo.id}/subtasks`, {
+        const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${parentTodo.id}/subtasks`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -1242,7 +1258,7 @@ export function DashboardBoardPageClient({
       />
       <div className="min-h-0 w-full min-w-0 flex-1 md:overflow-x-auto">
         <AlertDialog
-          open={statusChangeError !== null}
+          open={tabActive && (statusChangeError !== null)}
           onOpenChange={(open) => {
             if (!open) setStatusChangeError(null)
           }}
@@ -1260,13 +1276,15 @@ export function DashboardBoardPageClient({
         <div className="min-h-0 w-full min-w-0 md:max-w-[calc(100vw-var(--sidebar-width)-3rem)] xl:max-w-[calc(100vw-var(--sidebar-width)-4rem)] 2xl:max-w-[calc(100vw-var(--sidebar-width)-5rem)]">
           <DashboardBoard
             supportsResearchTracking={supportsResearchTracking(selectedProject)}
-            todos={filteredTodos}
+            todos={todos}
+            visibleTodos={filteredTodos}
             openTodoId={openTaskId}
             onTaskDialogClose={() => {
-              const nextParams = new URLSearchParams(searchParams.toString())
-              nextParams.delete("taskId")
-              const query = nextParams.toString()
-              router.replace(query ? `/dashboard/board?${query}` : "/dashboard/board")
+              const url = new URL(window.location.href)
+              if (!url.searchParams.has("taskId")) return
+              url.searchParams.delete("taskId")
+              // Keep deep-link cleanup on the current Board route.
+              window.history.replaceState(null, "", url)
             }}
             currentUserId={currentUser?.id ?? null}
             isSavingTaskStatus={isSavingTaskStatus}
@@ -1299,7 +1317,7 @@ export function DashboardBoardPageClient({
       </div>
 
       <CreateWorkItemDialog
-        open={createOpen}
+        open={tabActive && (createOpen)}
         onOpenChange={(open) => {
           setCreateOpen(open)
           if (!open) {

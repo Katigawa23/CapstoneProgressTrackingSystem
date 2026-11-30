@@ -9,6 +9,7 @@ import { isSuperAdminViewer } from "@backend/auth/access-control"
 import { AppSidebar } from "@/components/app-sidebar"
 import { ThemeSwitch } from "@/components/theme-switch"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { WorkspaceTabOutlet, WorkspaceTabsProvider } from "@/components/projects/workspace-tabs"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -323,6 +324,7 @@ export function DashboardLayoutClient({
           </div>
         </header>
 
+        <WorkspaceTabsProvider key={session?.user.id ?? initialAuthSession?.user.id ?? ""} projectId={initialTeam?.id ?? null}>
         {!isProfilePage && <AppSidebar
           role={role}
           currentUserId={session?.user.id}
@@ -344,10 +346,11 @@ export function DashboardLayoutClient({
                 ? <BacklogLoadingSkeleton />
                 : null
               : hasAccess
-                ? children
+                ? <WorkspaceTabOutlet>{children}</WorkspaceTabOutlet>
                 : <AccessDenied role={role} />}
           </div>
         </SidebarInset>
+        </WorkspaceTabsProvider>
         </OpenProjectCreationContext.Provider>
       </SidebarProvider>
     </RoleProvider>

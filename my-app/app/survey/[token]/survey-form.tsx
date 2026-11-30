@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   defaultSections, defaultSurveySettings, fileTypes, gridType, isSurveyEmail, maxSurveyBytes,
-  nextSurveySection, surveyAnswerError, type SurveyAnswer, type SurveyDefinition, type SurveyQuestion,
+  nextSurveySection, surveyAnswerError, validateRespondentInfo, type SurveyAnswer, type SurveyDefinition, type SurveyQuestion,
 } from "@/lib/task-survey"
 
 const optionClass = "flex min-h-11 min-w-0 cursor-pointer items-center gap-2 py-1.5 text-sm"
@@ -100,8 +100,8 @@ function AnswerField({ question, value, files, onChange, onFiles }: {
   return <Input className="min-h-11 min-w-0 max-w-full" aria-label={question.label} type={type} maxLength={1000} value={text} onChange={(event) => onChange(event.target.value)} />
 }
 
-export function PublicSurveyForm({ token, survey, signedIn = false, preview = false }: {
-  token?: string; survey: SurveyDefinition; signedIn?: boolean; preview?: boolean
+export function PublicSurveyForm({ token, survey, signedIn = false, preview = false, verifiedEmail, respondentMode }: {
+  token?: string; survey: SurveyDefinition; signedIn?: boolean; preview?: boolean; verifiedEmail?: string; respondentMode?: "sti" | "email"
 }) {
   const sections = survey.sections ?? defaultSections
   const settings = survey.settings ?? defaultSurveySettings
@@ -109,6 +109,9 @@ export function PublicSurveyForm({ token, survey, signedIn = false, preview = fa
   const [answers, setAnswers] = useState<SurveyAnswer[]>(() => survey.questions.map(() => null))
   const [files, setFiles] = useState(new Map<number, File[]>())
   const [email, setEmail] = useState("")
+  const [respondentInfo, setRespondentInfo] = useState<Record<string, string>>({})
+  const [infoErrors, setInfoErrors] = useState<Record<string, string>>({})
+  const infoId = useId()
   const [consent, setConsent] = useState(false)
   const [errors, setErrors] = useState<Record<number, string>>({})
   const [emailError, setEmailError] = useState(false)
@@ -119,7 +122,9 @@ export function PublicSurveyForm({ token, survey, signedIn = false, preview = fa
   const section = sections.find(({ id }) => id === path.at(-1)) ?? sections[0]
   const indices = survey.questions.flatMap((question, index) => (question.section ?? sections[0].id) === section.id ? [index] : [])
   const next = nextSurveySection(survey, section.id, answers)
-  const asksEmail = settings.collectEmail && !signedIn
+  const asksEmail = settings.collectEmail && !signedIn && !(preview && settings.respondentAccess === "sti")
+  const shownStiEmail = verifiedEmail ?? (preview && settings.respondentAccess === "sti" ? "student@alabang.sti.edu.ph" : undefined)
+  const respondentFields = survey.respondentFields ?? []
   const sectionHeading = useRef<HTMLHeadingElement>(null)
   function goTo(steps: string[]) {
     setPath(steps)
@@ -137,10 +142,12 @@ export function PublicSurveyForm({ token, survey, signedIn = false, preview = fa
       if (issue) invalid[index] = issue
     }
     const invalidEmail = path.length === 1 && asksEmail && !isSurveyEmail(email.trim())
+    const invalidInfo = path.length === 1 ? validateRespondentInfo(respondentFields, respondentInfo).errors : {}
     setErrors(invalid)
+    setInfoErrors(invalidInfo)
     setEmailError(invalidEmail)
     setError("")
-    if (invalidEmail || Object.keys(invalid).length) return
+    if (invalidEmail || Object.keys(invalid).length || Object.keys(invalidInfo).length) return
     if (next) { goTo([...path, next]); return }
     if (!consent) { setError("Confirm consent before submitting."); return }
     if (preview) { setConfirmation(settings.confirmation); return }
@@ -154,18 +161,19 @@ export function PublicSurveyForm({ token, survey, signedIn = false, preview = fa
       if (activeFiles.flatMap(([, entries]) => entries).reduce((total, file) => total + file.size, 0) >= maxSurveyBytes) {
         throw new Error("Keep all attachments under 4 MB combined.")
       }
-      data.set("response", JSON.stringify({ submissionId: submission.current, consent, email, answers }))
+      data.set("response", JSON.stringify({ submissionId: submission.current, consent, email, answers, respondentMode, respondentInfo }))
       for (const [index, entries] of activeFiles) for (const file of entries) data.append("file-" + index, file)
       const response = await fetch("/api/surveys/" + token, { method: "POST", body: data })
       const result = await response.json()
       if (!response.ok) {
-        if (result.errors || result.emailError) {
-          const first = result.emailError ? sections[0].id
-            : survey.questions[Number(Object.keys(result.errors)[0])]?.section ?? sections[0].id
+        if (result.errors || result.emailError || result.infoErrors) {
+          const first = result.emailError || Object.keys(result.infoErrors ?? {}).length ? sections[0].id
+            : survey.questions[Number(Object.keys(result.errors ?? {})[0])]?.section ?? sections[0].id
           const position = path.indexOf(first)
           if (position >= 0) goTo(path.slice(0, position + 1))
           setErrors(result.errors ?? {})
           setEmailError(Boolean(result.emailError))
+          setInfoErrors(result.infoErrors ?? {})
         }
         throw new Error(result.error || "Could not save your response.")
       }
@@ -185,6 +193,44 @@ export function PublicSurveyForm({ token, survey, signedIn = false, preview = fa
           {settings.limitOne ? "One response per signed-in account." : "Sign-in is required for this survey."}
         </p> : null}
       </div>
+      {path.length === 1 && (asksEmail || shownStiEmail || respondentFields.length > 0) && (
+        <div className="space-y-3 rounded-lg border p-3">
+          {respondentFields.length > 0 && <h2 className="font-semibold">Respondent Information</h2>}
+          {shownStiEmail && <label className="block space-y-1 text-sm">
+            <span>Verified STI email</span>
+            <Input type="email" value={shownStiEmail} readOnly />
+          </label>}
+          {asksEmail && <label className="block space-y-1 text-sm">
+            <span>Email address <span className="text-destructive">*</span></span>
+            <Input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+            {emailError && <span role="alert" className="text-destructive">Enter a valid email address.</span>}
+          </label>}
+          {respondentFields.map((field) => {
+            const id = `${infoId}-${field.id}`
+            const value = respondentInfo[field.id] ?? ""
+            const change = (text: string) => setRespondentInfo((current) => ({ ...current, [field.id]: text }))
+            const label = <>{field.label}{field.required && <span className="ml-1 text-destructive" aria-label="required">*</span>}</>
+            return <div key={field.id} className="min-w-0 space-y-1 text-sm">
+              {field.type === "choice" ? <fieldset className="min-w-0">
+                <legend>{label}</legend>
+                {field.options?.map((option) => <label key={option} className={optionClass}>
+                  <input className={optionInputClass} type="radio" name={id} checked={value === option} required={field.required} onChange={() => change(option)} />
+                  {option}
+                </label>)}
+              </fieldset> : <label className="grid gap-1">{label}
+                {field.type === "dropdown"
+                  ? <select className="h-9 min-w-0 rounded-md border border-input bg-background px-2" value={value} required={field.required} onChange={(event) => change(event.target.value)}>
+                      <option value="">Select an option</option>
+                      {field.options?.map((option) => <option key={option}>{option}</option>)}
+                    </select>
+                  : <Input type={field.type} step={field.type === "number" ? "any" : undefined} required={field.required}
+                      maxLength={500} value={value} onChange={(event) => change(event.target.value)} />}
+              </label>}
+              {infoErrors[field.id] && <p role="alert" className="text-destructive">{infoErrors[field.id]}</p>}
+            </div>
+          })}
+        </div>
+      )}
       <section className="space-y-3">
         <h2 ref={sectionHeading} tabIndex={-1} className="font-semibold outline-none">
           {section.title || (sections.length > 1 ? "Section " + (sections.findIndex(({ id }) => id === section.id) + 1) : "Questions")}
@@ -196,11 +242,6 @@ export function PublicSurveyForm({ token, survey, signedIn = false, preview = fa
             sandbox="allow-scripts allow-same-origin allow-presentation" referrerPolicy="no-referrer" allowFullScreen />
         ) : section.video ? <video controls preload="none" src={section.video} className="max-h-80 w-full rounded" /> : null}
       </section>
-      {asksEmail && path.length === 1 ? <label className="block space-y-1 text-sm">
-        <span>Email address <span className="text-destructive">*</span></span>
-        <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-        {emailError ? <span role="alert" className="text-destructive">Enter a valid email address.</span> : null}
-      </label> : null}
       {indices.map((index) => {
         const question = survey.questions[index]
         return <fieldset key={index} className="min-w-0 space-y-2 rounded-lg border p-3">

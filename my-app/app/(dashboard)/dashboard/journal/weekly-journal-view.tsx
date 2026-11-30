@@ -1,5 +1,8 @@
 "use client"
 
+import { subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
+import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
+
 import * as React from "react"
 import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock3, Download, Loader2, RefreshCw, Save, ShieldCheck, Sparkles, Target, TriangleAlert, Trophy, Upload, UserRoundCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -133,6 +136,7 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
   const [entries, setEntries] = React.useState<Entry[]>([])
   const [autoSummaries, setAutoSummaries] = React.useState<AutoSummary[]>([])
   const [form, setForm] = React.useState<Fields>(EMPTY)
+  const tabActive = React.useContext(WorkspaceTabActive)
   const [loading, setLoading] = React.useState(true)
   const [loadError, setLoadError] = React.useState("")
   const [saving, setSaving] = React.useState(false)
@@ -150,7 +154,6 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
 
   React.useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
     setLoadError("")
     fetch(journalUrl, { cache: "no-store", signal: controller.signal })
       .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Failed to load journals"); setEntries(data.entries); setAutoSummaries(data.autoSummaries ?? []); setSchedule(data.schedule ?? null); setNow(Date.now()) })
@@ -158,6 +161,8 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [journalUrl, phaseRefresh])
+
+  React.useEffect(() => subscribeWorkspaceTasks(projectId, () => setPhaseRefresh((value) => value + 1)), [projectId])
 
   React.useEffect(() => { setForm(entry ? { ...EMPTY, ...entry } : EMPTY); setMessage("") }, [entry, selected])
   React.useEffect(() => {
@@ -167,7 +172,7 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
   }, [calendar.nextWeekAt])
 
   React.useEffect(() => {
-    if (!isCapstone) return
+    if (!isCapstone || !tabActive) return
     const controller = new AbortController()
     async function checkPhase() {
       if (document.visibilityState !== "visible") return
@@ -191,7 +196,7 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
       window.clearInterval(timer)
       document.removeEventListener("visibilitychange", checkPhase)
     }
-  }, [isCapstone, journalUrl, phaseKey])
+  }, [isCapstone, journalUrl, phaseKey, tabActive])
 
   async function update(action: "feedback" | "approve") {
     if (!selected || saving || isPaused) return

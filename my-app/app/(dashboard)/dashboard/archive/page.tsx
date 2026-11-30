@@ -1,5 +1,11 @@
 "use client"
 
+import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
+
+import { fetchWorkspaceTaskMutation, subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
+
+import { WorkspaceTab } from "@/components/projects/workspace-tabs"
+
 import { useTaskReadOnly } from "@/lib/role-context"
 import * as React from "react"
 import {
@@ -136,6 +142,11 @@ const archiveGroupOrder = [
 ]
 
 export default function ArchivePage() {
+  return <WorkspaceTab path="/dashboard/archive"><ArchivePageContent /></WorkspaceTab>
+}
+
+function ArchivePageContent() {
+  const tabActive = React.useContext(WorkspaceTabActive)
   const taskReadOnly = useTaskReadOnly()
   const [searchValue, setSearchValue] = React.useState("")
   const [filterValue, setFilterValue] = React.useState<ArchiveFilter>("none")
@@ -215,6 +226,10 @@ export default function ArchivePage() {
       setArchiveItems([])
     })
   }, [loadArchiveItems, projectId])
+
+  React.useEffect(() => subscribeWorkspaceTasks(projectId, () => {
+    void loadArchiveItems(projectId).catch((error) => console.error("Could not refresh the archive", error))
+  }, ["/dashboard/archive"]), [loadArchiveItems, projectId])
 
   const selectedProject = React.useMemo(
     () => findDashboardProject(projectId),
@@ -408,7 +423,7 @@ export default function ArchivePage() {
             : `/api/backlog-items/${attachment.backlogItemId}/links/restore?linkId=${encodeURIComponent(attachment.id)}`
         }
         try {
-          const response = await fetch(route, { method: "POST" })
+          const response = await fetchWorkspaceTaskMutation(route, { method: "POST" })
           if (!response.ok) throw new Error(await readErrorMessage(response, "Restore failed"))
           restored.push(item.id)
         } catch (error) {
@@ -793,7 +808,7 @@ export default function ArchivePage() {
       </div>
 
       <AlertDialog
-        open={pendingRestoreRow !== null || bulkRestoreOpen}
+        open={tabActive && (pendingRestoreRow !== null || bulkRestoreOpen)}
         onOpenChange={(open) => {
           if (!open) {
             setPendingRestoreRow(null)
