@@ -1,4 +1,5 @@
 import { readAuthenticatedUser } from "@/lib/server-auth"
+import { supportsResearchTracking } from "@/lib/projects"
 import { buildSurveyTallies, surveyTallyCsvRows, type AnswerFrequency, type FileFrequency } from "@/lib/survey-tallies"
 import { getDb } from "@/lib/server-db"
 import { ensureResearchProgressSchema, latestResearchProgressQuery } from "@/lib/server-research-progress"
@@ -19,15 +20,17 @@ function definition(row: SurveyRow, draft = false) {
   return readSurveyDefinition({ title: row.title, purpose: row.purpose, questions: row.questions, ...row.configuration }, draft)
 }
 
-export async function getTaskSurveyAccess(id: string, authenticatedUser?: Awaited<ReturnType<typeof readAuthenticatedUser>>, requireProgress = true) {
+export async function getTaskSurveyAccess(id: string, authenticatedUser?: Awaited<ReturnType<typeof readAuthenticatedUser>>) {
   const user = authenticatedUser ?? await readAuthenticatedUser()
   if (!user || !isSurveyId(id) || (user.role !== "student" && user.role !== "faculty")) return null
   await ensureResearchProgressSchema()
   const { rows: [access] } = await getDb().query<{
     allowed: boolean; projectId: string; taskTitle: string; published: boolean; hasSurvey: boolean
     surveyTitle: string | null; surveyClosed: boolean; surveyToken: string | null
+    projectType: string; researchApproach: string | null
   }>(`
     select p.id as "projectId", b.title as "taskTitle", s.published_at is not null as published,
+      p.project_type as "projectType", p.research_approach as "researchApproach",
       s.token as "surveyToken", s.task_id is not null as "hasSurvey", s.title as "surveyTitle", s.closed_at is not null as "surveyClosed",
       case when $3 = 'student' then (
       $2 = any(p.member_user_ids) or exists (select 1 from groups g where g.project_id=p.id and $2=any(g.member_user_ids))
@@ -38,10 +41,10 @@ export async function getTaskSurveyAccess(id: string, authenticatedUser?: Awaite
     ) end as allowed
     from backlog b join projects p on p.id=b.project_id
     left join lateral (select * from task_surveys where task_id=b.id order by created_at, token limit 1) s on true
-    where (not $5::boolean or exists (select 1 from task_research_progress r where r.task_id=b.id))
-      and b.id=$1 and not p.is_archived and not b.is_archived and not b.is_deleted and p.research_approach is not null
-  `, [id, user.id, user.role, user.name, requireProgress])
-  if (!access?.allowed) return null
+    where exists (select 1 from task_research_progress r where r.task_id=b.id)
+      and b.id=$1 and not p.is_archived and not b.is_archived and not b.is_deleted
+  `, [id, user.id, user.role, user.name])
+  if (!access?.allowed || !supportsResearchTracking(access)) return null
   return { ...access, user }
 }
 

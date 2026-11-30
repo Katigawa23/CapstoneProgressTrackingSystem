@@ -77,7 +77,7 @@ export function ProjectSwitcher({
           <div className="truncate text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
             Project
           </div>
-          <div className="truncate leading-tight text-[12px] font-semibold text-slate-900 dark:text-slate-100 sm:text-[13px]">
+          <div title={teamName} className="w-full truncate leading-tight text-[12px] font-semibold text-slate-900 dark:text-slate-100 sm:text-[13px]">
             {teamName}
           </div>
         </div>
@@ -121,7 +121,7 @@ export function ProjectSwitcher({
             <div className="truncate text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
               Project
             </div>
-            <div className="truncate leading-tight text-[12px] font-semibold text-slate-900 dark:text-slate-100 sm:text-[13px]">
+            <div title={teamName} className="w-full truncate leading-tight text-[12px] font-semibold text-slate-900 dark:text-slate-100 sm:text-[13px]">
               {teamName}
             </div>
           </div>
@@ -148,7 +148,7 @@ export function ProjectSwitcher({
                 className={switcherIcon ? "bg-gradient-to-br from-[var(--brand-primary-fixed)] to-[var(--brand-hover)] text-white shadow-sm ring-1 ring-[color:rgba(var(--brand-primary-rgb),0.22)]" : undefined}
               />
               <div className="min-w-0">
-                <div className="truncate text-[12px] font-semibold text-slate-900 dark:text-slate-100 sm:text-[13px]">{teamName}</div>
+                <div className="whitespace-normal text-[12px] font-semibold text-slate-900 [overflow-wrap:anywhere] dark:text-slate-100 sm:text-[13px]">{teamName}</div>
                 <div className="hidden truncate text-[10px] text-slate-500 dark:text-slate-400 sm:block">{projectSummary}</div>
               </div>
             </div>

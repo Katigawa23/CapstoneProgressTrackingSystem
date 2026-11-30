@@ -124,7 +124,7 @@ export async function saveResearchProgress(
   taskId: string,
   projectId: string,
   userId: string,
-  input: { target: number; completed: number; revision: string | null },
+  input: { target: number; completed: number; revision: string },
 ) {
   await ensureResearchProgressSchema()
   const client = await getDb().connect()
@@ -136,12 +136,12 @@ export async function saveResearchProgress(
     )
     const survey = await client.query("select 1 from task_surveys where task_id=$1 and published_at is not null", [taskId])
     const { rows: [current] } = await client.query<Progress>(latestResearchProgressQuery, [taskId])
-    if (!task.rowCount || (current?.revision ?? null) !== input.revision ||
-        (!current && input.completed !== 0) || (survey.rowCount && input.completed !== current?.completed)) {
+    if (!task.rowCount || !current || current.revision !== input.revision ||
+        (survey.rowCount && input.completed !== current.completed)) {
       await client.query("rollback")
       return null
     }
-    if (current?.target === input.target && current.completed === input.completed) {
+    if (current.target === input.target && current.completed === input.completed) {
       await client.query("commit")
       return current
     }

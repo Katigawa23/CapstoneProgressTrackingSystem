@@ -1,6 +1,6 @@
 "use client"
 
-import { useContext, useEffect, useState } from "react"
+import { useCallback, useContext, useEffect, useState } from "react"
 import { OpenProjectCreationContext } from "@/app/(dashboard)/dashboard/layout-client"
 import { useRouter } from "next/navigation"
 import { Archive, MoreHorizontal, Search } from "lucide-react"
@@ -14,6 +14,8 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardHeader, CardTitle } from "@/components/ui/card"
+import { capstonePhaseLabels, isCapstoneProject, type CapstoneAction, type CapstonePhase } from "@/lib/capstone-calendar"
+import { finalProjectType } from "@/lib/final-materials"
 import {
   getDashboardProjects,
   PROJECTS_CHANGE_EVENT,
@@ -21,6 +23,12 @@ import {
   setDashboardProject,
   type DashboardProject,
 } from "@/lib/projects"
+
+type GroupPhase = { id: string; phase: CapstonePhase; week: number; endedAt?: string; resumedAt?: string | null }
+const actionLabels: Record<CapstoneAction, string> = {
+  "end-capstone-1": "End Capstone 1",
+  "start-capstone-2": "Start Capstone 2",
+}
 
 export default function CoordinatorPage() {
   const router = useRouter()
@@ -31,6 +39,101 @@ export default function CoordinatorPage() {
   const [pendingArchive, setPendingArchive] = useState<DashboardProject | null>(null)
   const [archiving, setArchiving] = useState(false)
   const [archiveError, setArchiveError] = useState("")
+  const [phases, setPhases] = useState<Record<string, GroupPhase>>({})
+  const [phaseFilter, setPhaseFilter] = useState<CapstonePhase | "all">("all")
+  const [selected, setSelected] = useState<string[]>([])
+  const [pendingPhase, setPendingPhase] = useState<{ groups: DashboardProject[]; action: CapstoneAction } | null>(null)
+  const [changingPhase, setChangingPhase] = useState(false)
+  const [phaseLoadError, setPhaseLoadError] = useState("")
+  const [phaseError, setPhaseError] = useState("")
+  const [pendingCompletion, setPendingCompletion] = useState<DashboardProject[] | null>(null)
+  const [completing, setCompleting] = useState(false)
+  const [completionError, setCompletionError] = useState("")
+
+  async function completeGroup() {
+    if (!pendingCompletion || completing) return
+    setCompleting(true)
+    setCompletionError("")
+    const completed = new Set<string>()
+    const failures: string[] = []
+    try {
+      for (const group of pendingCompletion) {
+        try {
+          const response = await fetch(`/api/projects/${group.id}/final-materials`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "complete" }),
+          })
+          if (!response.ok) {
+            const data = await response.json().catch(() => null)
+            throw new Error(data?.error ?? "Could not complete this group.")
+          }
+          completed.add(group.id)
+        } catch (error) {
+          failures.push(`${group.name} ? ${error instanceof Error ? error.message : "Could not complete this group."}`)
+        }
+      }
+      setPendingCompletion(null)
+      setSelected((ids) => ids.filter((id) => !completed.has(id)))
+      setCompletionError(failures.join(" "))
+      if (completed.size) {
+        setGroups((groups) => groups.map((group) =>
+          completed.has(group.id) ? { ...group, completedAt: new Date().toISOString() } : group
+        ))
+        await refreshDashboardProjects().catch(() => null)
+        router.refresh()
+      }
+    } finally {
+      setCompleting(false)
+    }
+  }
+
+  const loadPhases = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch("/api/projects/capstone-phases", { cache: "no-store", signal })
+      if (!response.ok) throw new Error("Could not load Capstone phases.")
+      const { phases } = await response.json() as { phases: GroupPhase[] }
+      if (signal?.aborted) return
+      setPhases(Object.fromEntries(phases.map((phase) => [phase.id, phase])))
+      setPhaseLoadError("")
+    } catch {
+      if (!signal?.aborted) setPhaseLoadError("Could not load Capstone phases.")
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!groups.some(({ projectType }) => isCapstoneProject(projectType))) return
+    const controller = new AbortController()
+    void loadPhases(controller.signal)
+    return () => controller.abort()
+  }, [groups, loadPhases])
+
+  async function changePhase() {
+    if (!pendingPhase || changingPhase) return
+    const { groups: affected, action } = pendingPhase
+    setChangingPhase(true)
+    setPhaseError("")
+    try {
+      const response = await fetch("/api/projects/capstone-phases", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ids: affected.map(({ id }) => id) }),
+      })
+      const data = await response.json() as { updated: GroupPhase[]; skipped: string[]; error?: string }
+      if (!response.ok) throw new Error(data.error || "Could not change Capstone phases.")
+      setPhases((current) => ({ ...current, ...Object.fromEntries(data.updated.map((phase) => [phase.id, phase])) }))
+      setSelected([])
+      setPendingPhase(null)
+      if (data.skipped.length) {
+        const names = affected.filter(({ id }) => data.skipped.includes(id)).map(({ name }) => name)
+        setPhaseError(`Review the current phase and try again for: ${names.join(", ")}.`)
+      }
+      await loadPhases()
+    } catch (error) {
+      setPhaseError(error instanceof Error ? error.message : "Could not change Capstone phases.")
+    } finally {
+      setChangingPhase(false)
+    }
+  }
 
   async function archiveGroup(group: DashboardProject) {
     setArchiving(true)
@@ -65,15 +168,59 @@ export default function CoordinatorPage() {
   }, [])
 
   const normalizedSearch = searchValue.trim().toLowerCase()
-  const filteredGroups = normalizedSearch
-    ? groups.filter((group) =>
-        [group.name, group.projectType, group.program, group.yearLevel].some((value) =>
-          value.toLowerCase().includes(normalizedSearch)
-        )
-      )
-    : groups
-  const visibleGroups = showAllGroups ? filteredGroups : filteredGroups.slice(0, 4)
-  const recentGroups = filteredGroups.slice(4)
+  const filteredGroups = groups.filter((group) =>
+    (phaseFilter === "all" || phases[group.id]?.phase === phaseFilter) &&
+    (!normalizedSearch || [group.name, group.projectType, group.program, group.yearLevel]
+      .some((value) => value.toLowerCase().includes(normalizedSearch))))
+  const showFilteredCards = phaseFilter !== "all" || showAllGroups
+  const visibleGroups = showFilteredCards ? filteredGroups : filteredGroups.slice(0, 4)
+  const recentGroups = showFilteredCards ? [] : filteredGroups.slice(4)
+  const bulkAction = phaseFilter === "capstone1" ? "end-capstone-1" : phaseFilter === "break" ? "start-capstone-2" : null
+  function canComplete(group: DashboardProject) {
+    return !group.completedAt && (finalProjectType(group.projectType) === "Thesis" || phases[group.id]?.phase === "capstone2")
+  }
+  const selectableGroups = bulkAction ? filteredGroups : visibleGroups.filter(canComplete)
+  const selectedGroups = selectableGroups.filter(({ id }) => selected.includes(id))
+
+  function showPhaseDialog(groups: DashboardProject[], action: CapstoneAction) {
+    setPhaseError("")
+    setPendingPhase({ groups, action })
+  }
+
+  function groupPhaseLabel(id: string) {
+    const phase = phases[id]
+    if (!phase) return null
+    return phase.phase === "break" ? `On break · Journal paused · Week ${phase.week}`
+      : `${capstonePhaseLabels[phase.phase]} · Week ${phase.week}`
+  }
+
+  function groupMenu(group: DashboardProject, className: string) {
+    const phase = phases[group.id]?.phase
+    const action = phase === "capstone1" ? "end-capstone-1" : phase === "break" ? "start-capstone-2" : null
+    return <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" onClick={(event) => event.stopPropagation()} aria-label={`More options for ${group.name}`}
+          className={`${className} inline-flex size-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 dark:hover:bg-[var(--surface-hover)]`}>
+          <MoreHorizontal className="size-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
+        {canComplete(group) && (
+          <DropdownMenuItem onSelect={() => {
+            setCompletionError("")
+            setPendingCompletion([group])
+          }}>Mark as Completed</DropdownMenuItem>
+        )}
+        {action ? <DropdownMenuItem onSelect={() => showPhaseDialog([group], action)}>
+          Manage Capstone phase
+        </DropdownMenuItem> : null}
+        <DropdownMenuItem disabled={archiving || Boolean(group.completedAt)} onSelect={() => setPendingArchive(group)}>
+          <Archive className="size-4" />
+          Archive group
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  }
 
   function getInitials(name: string) {
     return name
@@ -116,7 +263,7 @@ export default function CoordinatorPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={searchValue}
-                onChange={(event) => setSearchValue(event.target.value)}
+                onChange={(event) => { setSearchValue(event.target.value); setSelected([]) }}
                 placeholder="Search groups"
                 aria-label="Search groups"
                 className="h-10 pl-9"
@@ -124,17 +271,48 @@ export default function CoordinatorPage() {
             </div>
           </div>
         </div>
+        {(groups.some(({ projectType }) => isCapstoneProject(projectType)) || selectableGroups.length > 0) ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {groups.some(({ projectType }) => isCapstoneProject(projectType)) && <label className="flex flex-wrap items-center gap-2 text-sm">
+              Capstone phase
+              <select value={phaseFilter} onChange={(event) => {
+                setPhaseFilter(event.target.value as typeof phaseFilter)
+                setSelected([])
+              }} className="h-9 rounded-md border bg-background px-2">
+                <option value="all">All groups</option>
+                {Object.entries(capstonePhaseLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>}
+            {selectableGroups.length > 0 ? <>
+              <Button type="button" size="sm" variant="outline" onClick={() => setSelected(
+                selectedGroups.length === selectableGroups.length ? [] : selectableGroups.map(({ id }) => id)
+              )}>{selectedGroups.length === selectableGroups.length ? "Clear selection" : "Select all shown"}</Button>
+              <Button type="button" size="sm" disabled={!selectedGroups.length} onClick={() => {
+                if (bulkAction) showPhaseDialog(selectedGroups, bulkAction)
+                else { setCompletionError(""); setPendingCompletion(selectedGroups) }
+              }}>
+                {bulkAction ? actionLabels[bulkAction] : "Mark as Completed"} ({selectedGroups.length})
+              </Button>
+            </> : null}
+          </div>
+        ) : null}
         <div className="mt-3 h-px w-full bg-slate-200 dark:bg-slate-800" />
       </div>
 
       <section className="mt-6 space-y-4">
+        {completionError && <p role="alert" className="text-sm text-destructive">{completionError}</p>}
         {archiveError ? <p role="alert" className="text-sm text-destructive">{archiveError}</p> : null}
+        {phaseLoadError ? <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">{phaseLoadError}</p>
+          <Button size="sm" variant="outline" onClick={() => void loadPhases()}>Retry</Button>
+        </div> : null}
+        {phaseError && !pendingPhase ? <p role="alert" className="text-sm text-destructive">{phaseError}</p> : null}
         <div className="flex items-center justify-between gap-4">
           <h2 className="font-display text-lg font-semibold tracking-tight">For you</h2>
-          {filteredGroups.length > 4 ? (
+          {phaseFilter === "all" && filteredGroups.length > 4 ? (
             <button
               type="button"
-              onClick={() => setShowAllGroups((current) => !current)}
+              onClick={() => { setSelected([]); setShowAllGroups((current) => !current) }}
               className="text-sm font-medium text-[var(--brand-primary-fixed)] hover:text-[var(--brand-hover)] dark:text-[var(--brand-link)]"
             >
               {showAllGroups ? "Show less" : "View all groups"}
@@ -151,35 +329,33 @@ export default function CoordinatorPage() {
             {visibleGroups.map((group) => (
               <Card
                 key={group.id}
-                className="relative flex min-h-[160px] w-full cursor-pointer flex-col overflow-hidden rounded-none border-border/60 bg-card pt-0 shadow-sm transition hover:border-primary/40 hover:shadow-md dark:border-[var(--border)] dark:bg-[var(--card)]"
+                className="relative flex min-h-[160px] w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-none border-border/60 bg-card pt-0 shadow-sm transition hover:border-primary/40 hover:shadow-md dark:border-[var(--border)] dark:bg-[var(--card)]"
                 onClick={() => {
                   setDashboardProject(group.id)
                   router.push("/coordinator/board")
                 }}
               >
                 <div className="absolute inset-y-0 left-0 w-1.5 bg-[var(--brand-primary-fixed)]" />
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button type="button" onClick={(event) => event.stopPropagation()} aria-label={`More options for ${group.name}`} className="absolute right-2 top-2 inline-flex size-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 dark:hover:bg-[var(--surface-hover)]">
-                      <MoreHorizontal className="size-4" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-                    <DropdownMenuItem disabled={archiving} onSelect={() => setPendingArchive(group)}>
-                      <Archive className="size-4" />
-                      Archive group
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <CardHeader className="flex flex-1 flex-col px-5 pb-3 pt-4">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-slate-400">
+                {(bulkAction || canComplete(group)) ? <label className="absolute right-12 top-2 grid size-8 cursor-pointer place-items-center" onClick={(event) => event.stopPropagation()}>
+                  <input type="checkbox" className="size-4 accent-primary" aria-label={`Select ${group.name}`}
+                    checked={selected.includes(group.id)} onChange={(event) => {
+                      const checked = event.target.checked
+                      setSelected((ids) => checked ? [...ids, group.id] : ids.filter((id) => id !== group.id))
+                    }} />
+                </label> : null}
+                {groupMenu(group, "absolute right-2 top-2")}
+                <CardHeader className="flex min-w-0 flex-1 flex-col items-stretch px-5 pb-3 pt-4">
+                  <p className="pr-14 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-400">
                     {getGroupCode(group, groups.indexOf(group))}
                   </p>
-                  <CardTitle className="truncate font-display text-base font-semibold" title={group.name}>
+                  <CardTitle
+                    className="w-full min-w-0 truncate font-display text-base font-semibold leading-snug"
+                    title={group.name}
+                  >
                     {group.name}
                   </CardTitle>
                   <p className="text-xs text-slate-500 dark:text-slate-300">
-                    {group.projectType || "No group type"}
+                    {group.completedAt ? "Completed" : groupPhaseLabel(group.id) ?? (group.projectType || "No group type")}
                   </p>
                   <div className="mt-auto flex items-center justify-end pt-3">
                     {[...group.advisers, ...group.members].slice(0, 4).map((person, personIndex) => (
@@ -197,35 +373,90 @@ export default function CoordinatorPage() {
         )}
       </section>
 
-      <section className="mt-8 border-t border-slate-200 pt-5 dark:border-slate-800">
+      {!showFilteredCards ? <section className="mt-8 border-t border-slate-200 pt-5 dark:border-slate-800">
         <h2 className="font-display text-lg font-semibold tracking-tight">Recent groups</h2>
         {recentGroups.length === 0 ? (
           <p className="px-1 py-6 text-sm text-muted-foreground">No recent groups yet.</p>
         ) : (
           <div className="mt-4 space-y-2">
             {recentGroups.map((group, index) => (
+              <div key={group.id} className="flex items-center gap-2">
               <button
                 type="button"
-                key={group.id}
                 onClick={() => {
                   setDashboardProject(group.id)
                   router.push("/coordinator/board")
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-1 py-2 text-left hover:bg-slate-50 dark:hover:bg-[var(--surface-hover)]"
+                className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-1 py-2 text-left hover:bg-slate-50 dark:hover:bg-[var(--surface-hover)]"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar className="size-8 rounded-md"><AvatarFallback className="rounded-md bg-[var(--brand-primary-fixed)] text-[10px] text-white">{getInitials(group.name)}</AvatarFallback></Avatar>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{group.name}</p>
-                    <p className="text-xs text-muted-foreground">{getGroupCode(group, index + 4)} - {group.projectType}</p>
+                    <p className="text-sm font-medium [overflow-wrap:anywhere]">{group.name}</p>
+                    <p className="text-xs text-muted-foreground">{getGroupCode(group, index + 4)} - {group.completedAt ? "Completed" : groupPhaseLabel(group.id) ?? group.projectType}</p>
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">Created {new Date(group.createdAt).toLocaleDateString()}</p>
               </button>
+              {groupMenu(group, "")}
+              </div>
             ))}
           </div>
         )}
-      </section>
+      </section> : null}
+      <AlertDialog open={pendingPhase !== null} onOpenChange={(open) => {
+        if (!open && !changingPhase) setPendingPhase(null)
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{pendingPhase ? actionLabels[pendingPhase.action] : "Manage Capstone phase"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingPhase?.action === "end-capstone-1"
+                ? "These groups will go on break and their Weekly Journals will become read-only."
+                : "These groups will start Capstone 2 and their Weekly Journals will open at the next week number."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="max-h-56 space-y-2 overflow-y-auto text-sm">
+            {pendingPhase?.groups.map(({ id, name }) => <li key={id} className="flex flex-wrap justify-between gap-2 rounded-md border px-3 py-2">
+              <span className="break-words font-medium">{name}</span>
+              <span className="text-muted-foreground">
+                {pendingPhase.action === "end-capstone-1" ? "Last active week" : "First Capstone 2 week"}{" "}
+                {(phases[id]?.week ?? 0) + (pendingPhase.action === "start-capstone-2" ? 1 : 0)}
+              </span>
+            </li>)}
+          </ul>
+          {phaseError ? <p role="alert" className="text-sm text-destructive">{phaseError}</p> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={changingPhase}>Cancel</AlertDialogCancel>
+            <Button type="button" onClick={() => void changePhase()} disabled={changingPhase || !pendingPhase}>
+              {changingPhase ? "Updating…" : pendingPhase ? actionLabels[pendingPhase.action] : "Confirm"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={pendingCompletion !== null} onOpenChange={(open) => {
+        if (!open && !completing) setPendingCompletion(null)
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Mark {pendingCompletion?.length === 1 ? pendingCompletion[0].name : (pendingCompletion?.length ?? 0) + " groups"} as completed?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The selected groups can submit their final materials from Project Repository after you confirm.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {pendingCompletion && pendingCompletion.length > 1 && (
+            <ul className="max-h-40 list-disc overflow-y-auto pl-5 text-sm">
+              {pendingCompletion.map((group) => <li key={group.id}>{group.name}</li>)}
+            </ul>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={completing}>Cancel</AlertDialogCancel>
+            <Button type="button" disabled={completing} onClick={() => void completeGroup()}>
+              {completing ? "Completing…" : "Mark as Completed"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={pendingArchive !== null} onOpenChange={(open) => {
         if (!open) setPendingArchive(null)
       }}>

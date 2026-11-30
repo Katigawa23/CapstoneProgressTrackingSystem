@@ -38,6 +38,7 @@ import {
   findDashboardProject,
   getDashboardProjectCode,
   getSelectedDashboardProjectId,
+  supportsResearchTracking,
   PROJECT_CHANGE_EVENT,
   type DashboardProject,
 } from "@/lib/projects"
@@ -1088,7 +1089,7 @@ export function BacklogPageClient({
       </div>
 
       <DashboardBoard
-        researchApproach={activeProject?.researchApproach}
+        supportsResearchTracking={supportsResearchTracking(activeProject)}
         todos={detailTodos}
         openTodoId={selectedTaskDetailsId}
         onTaskDialogClose={() => setSelectedTaskDetailsId(null)}
@@ -1125,6 +1126,7 @@ export function BacklogPageClient({
         chapterNumber={chapterNumber}
         requiresChapter={workflow?.requiresChapter}
         researchApproach={activeProject?.researchApproach}
+        supportsResearchTracking={supportsResearchTracking(activeProject)}
         onTitleChange={(value) => {
           setCreateTaskError(null)
           setTitle(value)

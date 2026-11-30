@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { supportsResearchTracking } from "@/lib/projects"
 
 import { getBacklogCompletionLock } from "@backend/repositories/tasks-repository"
 import { readAuthenticatedUser } from "@/lib/server-auth"
@@ -14,7 +15,7 @@ async function getResearchTask(userId: string, taskId: string) {
   const task = await getBacklogCompletionLock(taskId)
   if (!task) return null
   const project = (await listProjects(userId)).find(({ id }) => id === task.projectId)
-  return project ? { task, approach: project.researchApproach } : null
+  return project ? { task, project } : null
 }
 
 export async function GET(_request: Request, { params }: Context) {
@@ -24,11 +25,11 @@ export async function GET(_request: Request, { params }: Context) {
     const { id } = await params
     const context = await getResearchTask(user.id, id)
     if (!context) return NextResponse.json({ error: "Task not found" }, { status: 404 })
-    if (!context.approach) return NextResponse.json({ approach: null, progress: null }, noStore)
+    if (!supportsResearchTracking(context.project)) return NextResponse.json({ approach: null, progress: null }, noStore)
     const progress = await getResearchProgress(id)
-    const survey = await getTaskSurveyAccess(id, user, false)
+    const survey = progress ? await getTaskSurveyAccess(id, user) : null
     const surveys = survey ? await listTaskSurveys(id) : []
-    return NextResponse.json({ approach: context.approach, progress, surveys, canAccessSurveys: Boolean(survey), survey: survey && {
+    return NextResponse.json({ approach: context.project.researchApproach ?? null, progress, surveys, canAccessSurveys: Boolean(survey), survey: survey && {
       published: survey.published, hasSurvey: survey.hasSurvey, title: survey.surveyTitle, closed: survey.surveyClosed,
     } }, noStore)
   } catch (error) {
@@ -48,19 +49,19 @@ export async function PUT(request: Request, { params }: Context) {
     }
     const { id } = await params
     const context = await getResearchTask(user.id, id)
-    if (!context?.approach) return NextResponse.json({ error: "Research task not found" }, { status: 404 })
+    if (!context || !supportsResearchTracking(context.project)) return NextResponse.json({ error: "Research task not found" }, { status: 404 })
     if (context.task.completed || context.task.ancestorCompleted) {
       return NextResponse.json({ error: "Completed tasks are locked." }, { status: 409 })
     }
 
     const body = await request.json().catch(() => null)
     const { target, completed, revision } = body ?? {}
-    if (!Number.isInteger(target) || target < 1 || target > 1000000 || !Number.isInteger(completed) ||
-        completed < 0 || completed > target || !(revision === null || (typeof revision === "string" && /^\d{1,19}$/.test(revision)))) {
-      return NextResponse.json({ error: "Enter a whole-number target and a completed count between zero and the target." }, { status: 400 })
+    if (revision === null) {
+      return NextResponse.json({ error: "Enable Track research count when creating the task to use surveys." }, { status: 409 })
     }
-    if (revision === null && !(await getTaskSurveyAccess(id, user, false))) {
-      return NextResponse.json({ error: "Only students in the group can start a survey." }, { status: 403 })
+    if (!Number.isInteger(target) || target < 1 || target > 1000000 || !Number.isInteger(completed) ||
+        completed < 0 || completed > target || typeof revision !== "string" || !/^\d{1,19}$/.test(revision)) {
+      return NextResponse.json({ error: "Enter a whole-number target and a completed count between zero and the target." }, { status: 400 })
     }
     const progress = await saveResearchProgress(id, context.task.projectId, user.id, { target, completed, revision })
     if (!progress) return NextResponse.json({ error: "The task changed. Reload the latest count before saving." }, { status: 409 })

@@ -281,9 +281,10 @@ export function AppSidebar({
     role
   ).filter(() => coordinatorMode)
   const visibleGroupItems = filterItemsByRole(groupItems, role)
-  const isCoordinatorGroupPickerPage = coordinatorMode && (pathname === "/coordinator" || pathname === "/coordinator/student-verification")
+  const isCoordinatorGroupPickerPage = coordinatorMode && (pathname === "/coordinator" || pathname === "/coordinator/student-verification" || pathname === "/coordinator/completed-projects")
   const isProjectPickerPage =
     isCoordinatorGroupPickerPage ||
+    pathname === "/dashboard/project-repository" ||
     pathname === "/dashboard" ||
     pathname === "/dashboard/projects" ||
     pathname === "/dashboard/projects/archive" ||
@@ -473,6 +474,15 @@ export function AppSidebar({
               </SidebarGroup>
 
             </>
+          )}
+          {((role === "student" && isProjectPickerPage) || isCoordinatorGroupPickerPage) && (
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <NavList items={coordinatorMode
+                  ? [{ title: "Completed Projects", href: "/coordinator/completed-projects", icon: FolderCheck }]
+                  : [{ title: "Project Repository", href: "/dashboard/project-repository", icon: BookOpen }]} />
+              </SidebarGroupContent>
+            </SidebarGroup>
           )}
         </SidebarContent>
 

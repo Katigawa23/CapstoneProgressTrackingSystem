@@ -23,6 +23,7 @@ import { createNotification } from "@/lib/server-notification-repository"
 import { saveTaskChapter } from "@/lib/server-task-chapter-repository"
 import { getProjectWorkflow } from "@/lib/server-project-workflow"
 import { listProjects } from "@/lib/server-project-repository"
+import { supportsResearchTracking } from "@/lib/projects"
 
 const allowedStatuses = new Set([
   "todo",
@@ -203,9 +204,9 @@ export async function POST(request: Request) {
     const workflow = !requestedParentId || status !== "todo" ? await getProjectWorkflow(projectId) : null
     const { researchTarget } = body
     if (researchTarget !== undefined &&
-        (!project.researchApproach || requestedParentId || status === "completed" ||
+        (!supportsResearchTracking(project) || requestedParentId || status === "completed" ||
           typeof researchTarget !== "number" || !Number.isInteger(researchTarget) || researchTarget < 1 || researchTarget > 1000000)) {
-      return NextResponse.json({ error: "Enter a whole-number research target for an open thesis task." }, { status: 400 })
+      return NextResponse.json({ error: "Enter a whole-number research target for an eligible open task." }, { status: 400 })
     }
     const hasValidChapter = Number.isInteger(chapterNumber) && chapterNumber >= 1 && chapterNumber <= 5
     if (!requestedParentId && !hasValidChapter && (workflow?.requiresChapter || body.chapterNumber != null)) {

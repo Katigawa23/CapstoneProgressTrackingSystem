@@ -52,7 +52,7 @@ test('group creation reports expired sessions and invalid form data accurately',
     '@/lib/server-coordinator-assignments': { isAssignedCoordinator: async () => true },
     '@/lib/text-validation': {},
     '@/lib/server-project-email-events': {},
-    '@/lib/project-workflow-presets': {},
+    '@/lib/capstone-calendar': { isCapstoneProject: (value) => /\bcapstone\b/i.test(value) },
     '@backend/repositories/projects-repository': {},
   })
   assert.equal((await POST({})).status, 401)
@@ -121,13 +121,13 @@ test('group creation requires a research approach only for Thesis', async () => 
     },
     '@/lib/text-validation': { hasInvalidTaskTitleCharacters: () => false, validateDisplayName: () => null },
     '@/lib/server-project-email-events': { notifyProjectEmailEvent: async () => {} },
-    '@/lib/project-workflow-presets': { isProjectWorkflowPreset: () => true },
+    '@/lib/capstone-calendar': { isCapstoneProject: (value) => /\bcapstone\b/i.test(value) },
     '@backend/repositories/projects-repository': {
       createProject: async (input) => { candidates.push(input); return { id: 'group' } },
     },
   })
   const submit = (projectType, researchApproach) => POST({ json: async () => ({
-    name: 'Study group', program: 'HM', yearLevel: '4', syTerm: 'First term', members: ['Student'],
+    name: 'Study group', yearLevel: '4', syTerm: 'First term', members: ['Student'],
     projectType, researchApproach,
   }) })
   assert.equal((await submit('Thesis')).status, 400)
@@ -135,6 +135,8 @@ test('group creation requires a research approach only for Thesis', async () => 
   assert.equal((await submit('Thesis', 'Mixed Methods')).status, 201)
   assert.equal((await submit('Capstone', 'Qualitative')).status, 201)
   assert.deepEqual(candidates.map((candidate) => candidate.researchApproach), ['Quantitative', 'Mixed Methods', undefined])
+  assert.deepEqual(candidates.map((candidate) => candidate.yearLevel), ['4', '4', '3rd Year'])
+  assert.deepEqual(candidates.map((candidate) => candidate.program), ['HM', 'HM', 'HM'])
 })
 
 test('coordinator lookup passes the selected program and applies faculty filtering before pagination', async () => {

@@ -72,10 +72,10 @@ export function DashboardHeader({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-1 whitespace-nowrap text-sm text-muted-foreground">
         <button
           type="button"
-          className="transition hover:text-foreground hover:underline"
+          className="shrink-0 transition hover:text-foreground hover:underline"
           onClick={onProjectRootSelect}
         >
           Project
@@ -83,7 +83,8 @@ export function DashboardHeader({
         <span>/</span>
         <button
           type="button"
-          className="text-foreground transition hover:underline"
+          className="min-w-0 max-w-40 truncate text-left text-foreground transition hover:underline"
+          title={projectName}
           onClick={onProjectSelect}
         >
           {projectName}
@@ -93,7 +94,7 @@ export function DashboardHeader({
             <span>/</span>
             <button
               type="button"
-              className="text-foreground transition hover:underline"
+              className="shrink-0 text-foreground transition hover:underline"
               onClick={onBreadcrumbSectionSelect}
             >
               {breadcrumbSectionLabel}

@@ -48,6 +48,7 @@ type CreateWorkItemDialogProps = {
   chapterNumber?: number | null
   requiresChapter?: boolean
   researchApproach?: ResearchApproach
+  supportsResearchTracking?: boolean
   titleError?: string | null
   onTitleChange: (value: string) => void
   onStartDateChange: (value: Date | undefined) => void
@@ -73,6 +74,7 @@ export function CreateWorkItemDialog({
   chapterNumber = null,
   requiresChapter = true,
   researchApproach,
+  supportsResearchTracking,
   titleError = null,
   onTitleChange,
   onStartDateChange,
@@ -91,7 +93,7 @@ export function CreateWorkItemDialog({
   const [dueDateOpen, setDueDateOpen] = React.useState(false)
   const [trackResearch, setTrackResearch] = React.useState(false)
   const [researchTarget, setResearchTarget] = React.useState("")
-  const showResearchOption = Boolean(researchApproach && mode === "task")
+  const showResearchOption = supportsResearchTracking === true && mode === "task"
   const researchUnit = getResearchCountUnit(researchApproach)
   const startsResearchCounter = showResearchOption && trackResearch
   const target = Number(researchTarget)

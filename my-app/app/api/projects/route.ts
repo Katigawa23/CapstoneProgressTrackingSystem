@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { isCapstoneProject } from "@/lib/capstone-calendar"
 import { canAssignStudentsToProgram } from "@/lib/server-student-program-access"
 import { getDb } from "@/lib/server-db"
 import { revalidateTag } from "next/cache"
@@ -15,11 +16,9 @@ import { canCreateProject, isUserRole } from "@/lib/rbac"
 import { isAssignedCoordinator, listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-assignments"
 import { hasInvalidTaskTitleCharacters, TASK_TITLE_CHARACTERS_ERROR, validateDisplayName } from "@/lib/text-validation"
 import { notifyProjectEmailEvent } from "@/lib/server-project-email-events"
-import { isProjectWorkflowPreset } from "@/lib/project-workflow-presets"
 import {
   createProject,
   ProjectNameConflictError,
-  ProjectWorkflowStorageError,
   StudentAlreadyAssignedError,
   listProjects,
   updateProjectStarred,
@@ -93,31 +92,29 @@ export async function POST(request: Request) {
       yearLevel?: string
       syTerm?: string
       projectType?: string
-      workflowPreset?: unknown
       researchApproach?: unknown
     }
-    const workflowPreset = body.workflowPreset ?? "existing"
-    if (!isProjectWorkflowPreset(workflowPreset)) {
-      return NextResponse.json({ error: "Invalid workflow preset" }, { status: 400 })
-    }
-
     const rawName = typeof body.name === "string" ? body.name : ""
     if (hasInvalidTaskTitleCharacters(rawName)) {
       return NextResponse.json({ error: TASK_TITLE_CHARACTERS_ERROR }, { status: 400 })
     }
     const name = rawName.trim()
-    const program = typeof body.program === "string" ? body.program.trim() : ""
-    const yearLevel = typeof body.yearLevel === "string" ? body.yearLevel.trim() : ""
+    let program = typeof body.program === "string" ? body.program.trim() : ""
     const syTerm = typeof body.syTerm === "string" ? body.syTerm.trim() : ""
     const projectType = typeof body.projectType === "string" ? body.projectType.trim() : ""
-    if (user.role === "faculty" && program) {
+    const yearLevel = isCapstoneProject(projectType) ? "3rd Year"
+      : typeof body.yearLevel === "string" ? body.yearLevel.trim() : ""
+    if (user.role === "faculty") {
       const assignedPrograms = await listAssignedCoordinatorProgramLabels(user.id)
       if (!assignedPrograms.length) {
         return NextResponse.json({ error: "This coordinator has no assigned program. Ask the administrator to assign one before creating a group." }, { status: 403 })
       }
-      if (!assignedPrograms.some((assignedProgram) => assignedProgram.toLowerCase() === program.toLowerCase())) {
+      if (!program && assignedPrograms.length === 1) program = assignedPrograms[0]
+      const assignedProgram = assignedPrograms.find((label) => label.toLowerCase() === program.toLowerCase())
+      if (program && !assignedProgram) {
         return NextResponse.json({ error: "You can only create groups for your assigned program." }, { status: 403 })
       }
+      if (assignedProgram) program = assignedProgram
     }
     const members = Array.isArray(body.members)
       ? body.members.filter((member) => typeof member === "string" && member.trim())
@@ -156,7 +153,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Project title is required" }, { status: 400 })
     }
 
-    const nameValidationError = validateDisplayName(name, "Project title")
+    const nameValidationError = name.length > PROJECT_TITLE_MAX_LENGTH
+      ? `Project title must be ${PROJECT_TITLE_MAX_LENGTH} characters or fewer.`
+      : validateDisplayName(name, "Project title")
 
     if (nameValidationError) {
       return NextResponse.json({ error: nameValidationError }, { status: 400 })
@@ -217,7 +216,7 @@ export async function POST(request: Request) {
 
     stage = "save-group"
     const project = await createProject({
-      name: name.slice(0, PROJECT_TITLE_MAX_LENGTH),
+      name,
       members,
       advisers,
       sprintCreatorUserIds,
@@ -230,7 +229,6 @@ export async function POST(request: Request) {
       yearLevel: yearLevel.slice(0, PROJECT_METADATA_MAX_LENGTH),
       syTerm: syTerm.slice(0, PROJECT_METADATA_MAX_LENGTH),
       projectType: projectType.slice(0, PROJECT_METADATA_MAX_LENGTH),
-      workflowPreset: workflowPreset === "existing" ? undefined : workflowPreset,
       researchApproach: isThesis ? researchApproach : undefined,
     }, user.id, requestId)
 
@@ -243,7 +241,7 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "Unauthorized") {
       return NextResponse.json({ error: "Your session expired. Sign in again to create a group." }, { status: 401 })
     }
-    if (error instanceof ProjectNameConflictError || error instanceof ProjectWorkflowStorageError) {
+    if (error instanceof ProjectNameConflictError) {
       return NextResponse.json({ error: error.message }, { status: 409 })
     }
 

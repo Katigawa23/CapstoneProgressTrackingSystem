@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
-import { ProjectWorkflowSettings } from "@/components/projects/project-workflow-settings"
 import { readClientAuthSession, subscribeToAuthChange } from "@/lib/auth-client"
 import { markDashboardProjectPageSeenInSession } from "@/lib/dashboard-first-open"
 import {
@@ -339,7 +338,6 @@ export default function MembersPage() {
         </div>
       </div>
 
-      {projectId && selectedProject ? <ProjectWorkflowSettings key={projectId} projectId={projectId} /> : null}
 
       {actionError ? (
         <div className="rounded-[2px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
@@ -381,7 +379,7 @@ export default function MembersPage() {
                       onClick={() => {
                         const currentGroup = getDashboardProjects().find(
                           (project) =>
-                            project.id !== projectId &&
+                            !project.completedAt && project.id !== projectId &&
                             project.memberUserIds.includes(member.id)
                         )
                         setPendingAddMember({

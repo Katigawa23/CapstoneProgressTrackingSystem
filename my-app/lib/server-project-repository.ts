@@ -11,7 +11,6 @@ import {
 } from "@backend/db/fallback"
 import { ensureMicrosoftLoginSchema } from "@backend/repositories/users-repository"
 import { ensureCoordinatorAssignmentSchema } from "@/lib/server-coordinator-assignments"
-import { createWorkflowFromPreset, type ProjectWorkflowPreset } from "@/lib/project-workflow-presets"
 import {
   dashboardProjects,
   isResearchApproach,
@@ -39,6 +38,7 @@ type ProjectRecord = {
   project_type: string
   research_approach?: ResearchApproach | null
   created_at: string
+  completed_at?: Date | null
   is_archived: boolean
   archived_at?: string | null
   archived_by_user_id?: string | null
@@ -72,14 +72,7 @@ type CreateProjectInput = {
   yearLevel: string
   syTerm: string
   projectType: string
-  workflowPreset?: Exclude<ProjectWorkflowPreset, "existing">
   researchApproach?: ResearchApproach
-}
-
-export class ProjectWorkflowStorageError extends Error {
-  constructor() {
-    super("Workflow presets require PostgreSQL storage. Choose Current workflow to create this project in file mode.")
-  }
 }
 
 export type ProjectMemberAccessView = {
@@ -301,6 +294,8 @@ export async function ensureProjectsSchema() {
           alter table projects
           add column if not exists is_archived boolean not null default false,
           add column if not exists archived_at timestamptz,
+          add column if not exists completed_at timestamptz,
+          add column if not exists repository_published_at timestamptz,
           add column if not exists archived_by_user_id text;
         `)
       )
@@ -696,6 +691,7 @@ function mapRecord(record: ProjectRecord): DashboardProject {
     projectType: typeof record.project_type === "string" ? record.project_type : "",
     researchApproach: isResearchApproach(record.research_approach) ? record.research_approach : undefined,
     createdAt: normalizeProjectCreatedAt(record.created_at),
+    completedAt: record.completed_at ? new Date(record.completed_at).toISOString() : undefined,
     archivedAt: record.archived_at ?? undefined,
     archivedBy: record.archived_by_name ?? record.archived_by_user_id ?? undefined,
   }
@@ -813,7 +809,7 @@ export async function listProjects(ownerUserId: string) {
            projects.sy_term,
            projects.project_type,
            projects.research_approach,
-           projects.created_at
+           projects.created_at, projects.completed_at
          from projects
          left join latest_logins owner_login
            on owner_login.microsoft_user_id = projects.owner_user_id
@@ -838,7 +834,7 @@ export async function listProjects(ownerUserId: string) {
          left join project_starred_preferences
            on project_starred_preferences.project_id = projects.id
           and project_starred_preferences.user_id = $1
-         where projects.is_archived = false
+         where projects.is_archived = false and projects.repository_published_at is null
            and (
              $1 = 'tester-admin'
              or (
@@ -952,7 +948,7 @@ export async function archiveProject(projectId: string, archivedByUserId: string
              archived_at = now(),
              archived_by_user_id = $2
          where id = $1
-           and is_archived = false
+           and is_archived = false and completed_at is null
          returning *`,
         [projectId, archivedByUserId]
       )
@@ -988,7 +984,7 @@ export async function restoreArchivedProject(
         `select distinct assigned.member_user_id
          from projects
          cross join unnest(member_user_ids) assigned(member_user_id)
-         where is_archived = false
+         where is_archived = false and completed_at is null
            and id <> $1
            and assigned.member_user_id = any($2::text[])`,
         [projectId, archived.member_user_ids]
@@ -1010,7 +1006,7 @@ export async function restoreArchivedProject(
                  select user_id from unnest(sprint_creator_user_ids) user_id
                  where not (user_id = any($1::text[]))
                )
-           where is_archived = false
+           where is_archived = false and completed_at is null
              and member_user_ids && $1::text[]
            returning id`,
           [conflictIds]
@@ -1063,7 +1059,6 @@ export async function restoreArchivedProject(
 }
 
 export async function createProject(input: CreateProjectInput, ownerUserId: string, requestId?: string) {
-  const workflow = input.workflowPreset ? createWorkflowFromPreset(input.workflowPreset) : null
   return withProjectStore(
     async () => {
       const client = await getDb().connect()
@@ -1106,7 +1101,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
           `select distinct member_user_id
            from projects
            cross join unnest(member_user_ids) as assigned(member_user_id)
-           where is_archived = false
+           where is_archived = false and completed_at is null
              and assigned.member_user_id = any($1::text[])`,
           [requestedStudentUserIds]
         )
@@ -1141,7 +1136,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
                      select name from users where microsoft_user_id = any($1::text[])
                    )
                  )
-             where member_user_ids && $1::text[]
+             where completed_at is null and not is_archived and member_user_ids && $1::text[]
              returning id`,
             [transferIds]
           )
@@ -1166,13 +1161,9 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
              year_level,
              sy_term,
              project_type,
-             workflow_transitions,
-             workflow_board_columns,
-             workflow_requires_chapter,
-             research_approach,
-             workflow_revision
+             research_approach
            )
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, $16, $17)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
            returning
              id,
              owner_user_id,
@@ -1201,11 +1192,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
             project.yearLevel,
             project.syTerm,
             project.projectType,
-            workflow ? JSON.stringify(workflow.transitions) : null,
-            workflow ? JSON.stringify(workflow.boardColumns) : null,
-            workflow?.requiresChapter ?? true,
             project.researchApproach ?? null,
-            workflow ? 1 : 0,
           ]
         )
 
@@ -1231,7 +1218,6 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
       }
     },
     async () => {
-      if (workflow) throw new ProjectWorkflowStorageError()
       const project = normalizeProject(input)
       const records = await readFileRecords()
       const normalizedProjectName = normalizeProjectNameForComparison(project.name)
@@ -1368,7 +1354,7 @@ export async function updateProjectStarred(
            projects.sy_term,
            projects.project_type,
            projects.research_approach,
-           projects.created_at
+           projects.created_at, projects.completed_at
          from projects
          left join project_starred_preferences
            on project_starred_preferences.project_id = projects.id
@@ -1923,7 +1909,7 @@ export async function addProjectStudentMember(
       const existingAssignments = await getDb().query<{ id: string }>(
         `select id
          from projects
-         where id <> $1
+         where id <> $1 and completed_at is null and not is_archived
            and $2 = any(member_user_ids)`,
         [projectId, targetUserId]
       )
@@ -1938,7 +1924,7 @@ export async function addProjectStudentMember(
            set member_user_ids = array_remove(member_user_ids, $1),
                sprint_creator_user_ids = array_remove(sprint_creator_user_ids, $1),
                project_member = array_remove(project_member, $2)
-           where id <> $3
+           where id <> $3 and completed_at is null and not is_archived
              and $1 = any(member_user_ids)`,
           [targetUserId, targetRow.target_name, projectId]
         )

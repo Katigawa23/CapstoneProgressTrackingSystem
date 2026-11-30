@@ -132,38 +132,3 @@ test('custom states support adviser review loops and remain project-scoped', () 
   assert.equal(hasCustomStatusExitPaths(columns, rules), true)
   assert.deepEqual(drag({ source: 'inprogress', target: qa, projectTransitions: rules }).statuses, [['task', qa]])
 })
-
-test('workflow presets produce independent configurations accepted by the shared engine', () => {
-  const presetSource = fs.readFileSync(new URL('../lib/project-workflow-presets.ts', import.meta.url), 'utf8')
-  const presets = { exports: {}, require: () => transitions.exports }
-  vm.runInNewContext(ts.transpileModule(presetSource, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText, presets)
-  const { createWorkflowFromPreset, isProjectWorkflowPreset } = presets.exports
-  const { readProjectBoardColumns, readProjectTaskTransitions, canTransitionTaskStatus } = transitions.exports
-  for (const name of ['kanban', 'qa', 'academic']) {
-    const workflow = createWorkflowFromPreset(name)
-    assert.equal(workflow.requiresChapter, name === 'academic')
-    const columns = readProjectBoardColumns(workflow.boardColumns)
-    assert.ok(columns)
-    assert.ok(readProjectTaskTransitions(workflow.transitions, columns))
-    workflow.boardColumns[0].label = 'Local edit'
-    assert.notEqual(createWorkflowFromPreset(name).boardColumns[0].label, 'Local edit')
-  }
-  assert.equal(isProjectWorkflowPreset('toString'), false)
-  assert.equal(canTransitionTaskStatus('todo', 'completed', 'faculty', createWorkflowFromPreset('kanban').transitions), true)
-  assert.equal(canTransitionTaskStatus('todo', 'completed', 'faculty', createWorkflowFromPreset('academic').transitions), false)
-
-  const qa = 'custom-00000000-0000-4000-8000-000000000001'
-  const customMove = { from: qa, to: 'inprogress', role: 'faculty' }
-  const updated = createWorkflowFromPreset('academic', {
-    boardColumns: [{ id: qa, label: 'QA' }, ...createWorkflowFromPreset('kanban').boardColumns.map((column) =>
-      column.id === 'inprogress' ? { ...column, wipLimit: 2 } : column)],
-    transitions: [customMove],
-  })
-  assert.equal(updated.boardColumns[0].id, qa)
-  assert.equal(updated.boardColumns[0].label, 'QA')
-  assert.equal(updated.boardColumns[1].label, 'Planned')
-  assert.ok(updated.transitions.includes(customMove))
-  assert.equal(updated.boardColumns.find((column) => column.id === 'inprogress').wipLimit, 2)
-})

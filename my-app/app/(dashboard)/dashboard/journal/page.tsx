@@ -2,6 +2,9 @@ import { cookies } from "next/headers"
 
 import { getUserScopedProjectCookieKey, PROJECT_COOKIE_KEY } from "@/lib/projects"
 import { readAuthenticatedUser } from "@/lib/server-auth"
+import { canSendJournalFeedback } from "@/lib/server-project-access"
+import { isCapstoneProject } from "@/lib/capstone-calendar"
+import { listCapstoneSchedules } from "@/lib/server-capstone-phases"
 import { getDashboardProjectsData } from "../data"
 
 import { WeeklyJournalView } from "./weekly-journal-view"
@@ -27,8 +30,11 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
     )
   }
 
+  const isCapstone = isCapstoneProject(selectedProject.projectType)
+  const schedule = isCapstone ? (await listCapstoneSchedules([selectedProject.id])).get(selectedProject.id) ?? null : null
   return (
     <WeeklyJournalView
+      key={selectedProject.id}
       groupCreatedAt={selectedProject.createdAt}
       projectName={selectedProject.name}
       researchApproach={selectedProject.researchApproach}
@@ -37,7 +43,9 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       isPrivacyRestricted={user.id === "tester-admin"}
       projectId={selectedProject.id}
       initialWeek={Number(params.week) || undefined}
-      userRole={user.role}
+      canSendFeedback={await canSendJournalFeedback(selectedProject.id, user)}
+      isCapstone={isCapstone}
+      initialSchedule={schedule}
       members={selectedProject.members ?? []}
       advisers={selectedProject.advisers ?? []}
     />

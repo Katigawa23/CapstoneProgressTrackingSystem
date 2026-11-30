@@ -23,6 +23,7 @@ import {
   getDashboardProjectCode,
   getSelectedDashboardProjectId,
   setDashboardProject,
+  supportsResearchTracking,
   PROJECT_CHANGE_EVENT,
   type DashboardProject,
 } from "@/lib/projects"
@@ -1258,7 +1259,7 @@ export function DashboardBoardPageClient({
         </AlertDialog>
         <div className="min-h-0 w-full min-w-0 md:max-w-[calc(100vw-var(--sidebar-width)-3rem)] xl:max-w-[calc(100vw-var(--sidebar-width)-4rem)] 2xl:max-w-[calc(100vw-var(--sidebar-width)-5rem)]">
           <DashboardBoard
-            researchApproach={selectedProject?.researchApproach}
+            supportsResearchTracking={supportsResearchTracking(selectedProject)}
             todos={filteredTodos}
             openTodoId={openTaskId}
             onTaskDialogClose={() => {
@@ -1315,6 +1316,7 @@ export function DashboardBoardPageClient({
         chapterNumber={createChapterNumber}
         requiresChapter={workflow?.requiresChapter}
         researchApproach={selectedProject?.researchApproach}
+        supportsResearchTracking={supportsResearchTracking(selectedProject)}
         onTitleChange={(value) => {
           setCreateTaskError(null)
           setCreateTitle(value)
