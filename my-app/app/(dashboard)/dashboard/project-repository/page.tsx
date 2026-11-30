@@ -7,5 +7,5 @@ export default async function ProjectRepositoryPage() {
   const user = await readAuthenticatedUser()
   if (user?.role !== "student") redirect("/dashboard")
   const [published, own] = await Promise.all([listFinalProjects(user, "published"), listFinalProjects(user, "own")])
-  return <FinalProjectsView published={published} own={own} />
+  return <FinalProjectsView published={published} own={own} viewerId={user.id} />
 }

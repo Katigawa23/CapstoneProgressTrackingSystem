@@ -1,15 +1,20 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
-import { ArrowLeft, ArrowUpRight, BookOpen, ChevronDown, FileText, UserRound, Users } from "lucide-react"
+import { useEffect, useId, useState, type FormEvent } from "react"
+import { ArrowLeft, ArrowUpRight, BookOpen, Clock3, FileText, Search, UserRound, Users } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { finalMaterialStatuses, MAX_FINAL_PDF_BYTES, type FinalProject } from "@/lib/final-materials"
 import { refreshDashboardProjects } from "@/lib/projects"
+import { searchRepository } from "@/lib/repository-search"
 
-function FinalProjectCard({ project, mode }: { project: FinalProject; mode: "own" | "review" | "published" }) {
+type ProjectView = "own" | "review" | "published"
+
+function FinalProjectDetails({ project, mode }: { project: FinalProject; mode: ProjectView }) {
   const router = useRouter()
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -51,110 +56,273 @@ function FinalProjectCard({ project, mode }: { project: FinalProject; mode: "own
   }
 
   return (
-    <details className="group/project min-w-0 rounded-2xl border border-border bg-card shadow-sm">
-      <summary className="flex cursor-pointer list-none items-start gap-3 rounded-2xl p-4 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:p-5 [&::-webkit-details-marker]:hidden">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary dark:text-cyan-300">
-          <BookOpen className="size-5" aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg font-semibold leading-tight [overflow-wrap:anywhere]">{project.title}</span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">{project.type}</span>
-            <span>{project.year}</span>
-            {mode !== "published" && <span className="basis-full sm:basis-auto">{finalMaterialStatuses[project.status]}</span>}
-          </span>
-        </span>
-        <ChevronDown className="mt-1 size-5 shrink-0 text-muted-foreground transition-transform group-open/project:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-      </summary>
-      <div className="space-y-4 border-t border-border p-4 text-sm sm:p-5">
-        <dl className="grid gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          {[
-            { label: "Student members", names: project.members, empty: "No members recorded", Icon: Users },
-            { label: "Adviser", names: project.advisers, empty: "No adviser recorded", Icon: UserRound },
-          ].map(({ label, names, empty, Icon }) => (
-            <div key={label} className="min-w-0 rounded-xl border border-border/70 bg-muted/25 p-3">
-              <dt className="flex items-center gap-2 font-semibold">
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                {label}
-              </dt>
-              <dd className="mt-2 text-muted-foreground [overflow-wrap:anywhere]">
-                {names.length ? (
-                  <ul className="space-y-1.5">
-                    {names.map((name, index) => <li key={index}>{name}</li>)}
-                  </ul>
-                ) : empty}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {project.status !== "missing" && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Button asChild className="min-h-11">
-              <a href={paperUrl} target="_blank" rel="noopener noreferrer">
-                <FileText aria-hidden="true" /> View Complete Paper
+    <div className="space-y-4 text-sm">
+      <dl className="grid gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {[
+          { label: "Student members", names: project.members, empty: "No members recorded", Icon: Users },
+          { label: "Adviser", names: project.advisers, empty: "No adviser recorded", Icon: UserRound },
+        ].map(({ label, names, empty, Icon }) => (
+          <div key={label} className="min-w-0 rounded-xl border border-border/70 bg-muted/25 p-3">
+            <dt className="flex items-center gap-2 font-semibold">
+              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {label}
+            </dt>
+            <dd className="mt-2 text-muted-foreground [overflow-wrap:anywhere]">
+              {names.length ? (
+                <ul className="space-y-1.5">
+                  {names.map((name, index) => <li key={index}>{name}</li>)}
+                </ul>
+              ) : empty}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {project.status !== "missing" && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <Button asChild className="min-h-11">
+            <a href={paperUrl} target="_blank" rel="noopener noreferrer">
+              <FileText aria-hidden="true" /> View Complete Paper
+            </a>
+          </Button>
+          {project.systemUrl && (
+            <Button asChild variant="outline" className="min-h-11">
+              <a href={project.systemUrl} target="_blank" rel="noopener noreferrer">
+                Open System <ArrowUpRight aria-hidden="true" />
               </a>
             </Button>
-            {project.systemUrl && (
-              <Button asChild variant="outline" className="min-h-11">
-                <a href={project.systemUrl} target="_blank" rel="noopener noreferrer">
-                  Open System <ArrowUpRight aria-hidden="true" />
-                </a>
-              </Button>
-            )}
-          </div>
-        )}
-        {project.remarks && <p className="whitespace-pre-wrap break-words"><strong>Coordinator remarks</strong><br />{project.remarks}</p>}
-        {mode === "own" && (project.status === "missing" || project.status === "returned") && (
-          <form onSubmit={save} className="max-w-lg space-y-3">
+          )}
+        </div>
+      )}
+      {project.abstract && <div>
+        <h3 className="font-semibold">Abstract</h3>
+        <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground">{project.abstract}</p>
+      </div>}
+      {!!project.keywords?.length && <p className="[overflow-wrap:anywhere]"><strong>Keywords</strong> {project.keywords.join(", ")}</p>}
+      {project.remarks && <p className="whitespace-pre-wrap break-words"><strong>Coordinator remarks</strong><br />{project.remarks}</p>}
+      {mode === "own" && (project.status === "missing" || project.status === "returned") && (
+        <form onSubmit={save} className="max-w-lg space-y-3">
+          <label className="block space-y-1">
+            <span>Abstract (optional, visible when published)</span>
+            <textarea name="abstract" maxLength={3000} rows={4} defaultValue={project.abstract ?? ""} className="block w-full rounded-md border border-input bg-transparent p-2" />
+          </label>
+          <label className="block space-y-1">
+            <span>Keywords (optional, separated by commas)</span>
+            <Input name="keywords" maxLength={300} defaultValue={project.keywords?.join(", ")} />
+          </label>
+          <label className="block space-y-1">
+            <span>Complete final paper (PDF, up to 4 MB)</span>
+            <Input type="file" name="paper" accept=".pdf,application/pdf" required />
+          </label>
+          {project.type === "Capstone" && (
             <label className="block space-y-1">
-              <span>Complete final paper (PDF, up to 4 MB)</span>
-              <Input type="file" name="paper" accept=".pdf,application/pdf" required />
+              <span>Deployed system URL</span>
+              <Input type="url" name="systemUrl" placeholder="https://example.com" defaultValue={project.systemUrl ?? ""} maxLength={2048} required />
             </label>
-            {project.type === "Capstone" && (
-              <label className="block space-y-1">
-                <span>Deployed system URL</span>
-                <Input type="url" name="systemUrl" placeholder="https://example.com" defaultValue={project.systemUrl ?? ""} maxLength={2048} required />
-              </label>
-            )}
-            <Button type="submit" disabled={saving}>{saving ? "Submitting…" : project.status === "returned" ? "Resubmit Final Materials" : "Submit Final Materials"}</Button>
+          )}
+          <Button type="submit" disabled={saving}>{saving ? "Submitting…" : project.status === "returned" ? "Resubmit Final Materials" : "Submit Final Materials"}</Button>
+        </form>
+      )}
+      {mode === "review" && project.status === "pending" && (
+        <div className="grid gap-4 border-t pt-4 md:grid-cols-2">
+          <form onSubmit={save} className="min-w-0 space-y-3">
+            <label className="block space-y-1">
+              <span>Coordinator remarks</span>
+              <textarea name="remarks" maxLength={4000} required rows={3} className="block w-full rounded-md border border-input bg-transparent p-2" />
+            </label>
+            <Button type="submit" value="return" variant="outline" disabled={saving}>Return for Revision</Button>
           </form>
-        )}
-        {mode === "review" && project.status === "pending" && (
-          <div className="grid gap-4 border-t pt-4 md:grid-cols-2">
-            <form onSubmit={save} className="min-w-0 space-y-3">
-              <label className="block space-y-1">
-                <span>Coordinator remarks</span>
-                <textarea name="remarks" maxLength={4000} required rows={3} className="block w-full rounded-md border border-input bg-transparent p-2" />
-              </label>
-              <Button type="submit" value="return" variant="outline" disabled={saving}>Return for Revision</Button>
-            </form>
-            <form onSubmit={save} className="min-w-0 space-y-3">
-              <label className="flex items-start gap-2">
-                <input type="checkbox" name="confirmed" required className="mt-1" />
-                <span>I reviewed the final materials and confirm they may be published.</span>
-              </label>
-              <Button type="submit" value="publish" disabled={saving}>{saving ? "Saving…" : "Publish to Repository"}</Button>
-            </form>
-          </div>
-        )}
-        {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-      </div>
-    </details>
+          <form onSubmit={save} className="min-w-0 space-y-3">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="confirmed" required className="mt-1" />
+              <span>I reviewed the final materials and confirm they may be published.</span>
+            </label>
+            <Button type="submit" value="publish" disabled={saving}>{saving ? "Saving…" : "Publish to Repository"}</Button>
+          </form>
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+    </div>
   )
 }
 
-export function FinalProjectsView({ published = [], own = [], review }: {
-  published?: FinalProject[]; own?: FinalProject[]; review?: FinalProject[]
+function ProjectMetadata({ project, showStatus = false }: { project: FinalProject; showStatus?: boolean }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">{project.type}</span>
+      <span>{project.year}</span>
+      {showStatus && <span className="basis-full">{finalMaterialStatuses[project.status]}</span>}
+    </span>
+  )
+}
+
+function FinalProjectCard({ project, mode, excerpt }: {
+  project: FinalProject; mode: ProjectView; excerpt: { text: string; highlight: boolean }[]
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <button type="button" className="flex h-full min-w-0 flex-col items-start gap-2 rounded-xl border border-border bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary dark:text-cyan-300">
+            <BookOpen className="size-4" aria-hidden="true" />
+          </span>
+          <span className="line-clamp-2 w-full min-w-0 font-display text-base font-semibold leading-snug tracking-tight text-foreground [overflow-wrap:anywhere]">
+            {project.title}
+          </span>
+          {excerpt.length > 0 && <span className="line-clamp-3 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+            {excerpt.map(({ text, highlight }, index) => highlight
+              ? <mark key={index} className="rounded-sm bg-amber-200 px-0.5 text-amber-950 dark:bg-amber-900 dark:text-amber-100">{text}</mark>
+              : text)}
+          </span>}
+          <span className="mt-auto pt-1">
+            <ProjectMetadata project={project} showStatus={mode !== "published"} />
+          </span>
+        </button>
+      </DialogTrigger>
+      <DialogContent className={mode === "review" ? "sm:max-w-2xl" : "sm:max-w-xl"}>
+        <DialogHeader className="min-w-0 pr-7 text-left">
+          <DialogTitle className="leading-snug [overflow-wrap:anywhere]">{project.title}</DialogTitle>
+          <DialogDescription asChild>
+            <span><ProjectMetadata project={project} showStatus={mode !== "published"} /></span>
+          </DialogDescription>
+        </DialogHeader>
+        <FinalProjectDetails project={project} mode={mode} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function FinalProjectsView({ published = [], own = [], review, viewerId }: {
+  published?: FinalProject[]; own?: FinalProject[]; review?: FinalProject[]; viewerId?: string
 }) {
   const [tab, setTab] = useState<"published" | "own">("published")
   const [query, setQuery] = useState("")
+  const [submittedQuery, setSubmittedQuery] = useState("")
   const [type, setType] = useState("")
+  const [history, setHistory] = useState<string[]>([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [activeSuggestion, setActiveSuggestion] = useState(-1)
+  const suggestionsId = useId()
+  const historyKey = viewerId ? `tracksphere-repository-search:${viewerId}` : null
+  useEffect(() => {
+    if (!historyKey) return
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem(historyKey) ?? "[]")
+      setHistory(Array.isArray(saved) ? saved.filter((value): value is string => typeof value === "string" && value.length <= 240).slice(0, 8) : [])
+    } catch {
+      setHistory([])
+    }
+  }, [historyKey])
+
+  const term = query.trim().toLowerCase()
+  const recent = history.filter((value) => value.toLowerCase().includes(term)).slice(0, 4)
+  const recentTerms = new Set(recent.map((value) => value.toLowerCase()))
+  const related = term.length >= 2 && showSuggestions
+    ? searchRepository(published, query, type).flatMap(({ project }) => {
+        const title = project.title.toLowerCase()
+        if (recentTerms.has(title)) return []
+        recentTerms.add(title)
+        return [project.title]
+      }).slice(0, 5)
+    : []
+  const suggestions = [...recent.map((value) => ({ value, recent: true })), ...related.map((value) => ({ value, recent: false }))]
+  const suggestionsOpen = showSuggestions && suggestions.length > 0
+  useEffect(() => {
+    if (suggestionsOpen && activeSuggestion >= 0) {
+      document.getElementById(`${suggestionsId}-${activeSuggestion}`)?.scrollIntoView({ block: "nearest" })
+    }
+  }, [activeSuggestion, suggestionsId, suggestionsOpen])
+
+  function submitSearch(value: string) {
+    const text = value.trim()
+    setQuery(text)
+    setSubmittedQuery(text)
+    setShowSuggestions(false)
+    setActiveSuggestion(-1)
+    if (!text) return
+    const next = [text, ...history.filter((entry) => entry.toLowerCase() !== text.toLowerCase())].slice(0, 8)
+    setHistory(next)
+    if (historyKey) {
+      try { window.localStorage.setItem(historyKey, JSON.stringify(next)) } catch { /* History still works for this visit. */ }
+    }
+  }
   const mode = review ? "review" : tab === "own" && own.length ? "own" : "published"
-  const search = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const projects = review ?? (mode === "own" ? own : published.filter((project) => {
-    const keywords = [project.title, ...project.members, ...project.advisers].join(" ").toLowerCase()
-    return (!type || type === project.type) && search.every((word) => keywords.includes(word))
-  }))
+  const results = mode === "published"
+    ? searchRepository(published, submittedQuery, type)
+    : (review ?? own).map((project) => ({ project, excerpt: [] }))
+
+  const content = (
+    <div className="space-y-4">
+      {mode === "published" && (
+        <form role="search" onSubmit={(event) => {
+          event.preventDefault()
+          submitSearch(suggestionsOpen ? suggestions[activeSuggestion]?.value ?? query : query)
+        }} className="flex max-w-2xl flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex min-w-0 gap-2 sm:w-80">
+            <div className="relative min-w-0 flex-1" onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setShowSuggestions(false)
+            }}>
+              <Input role="combobox" aria-label="Search published projects" aria-autocomplete="list"
+                aria-expanded={suggestionsOpen} aria-controls={suggestionsOpen ? suggestionsId : undefined}
+                aria-activedescendant={suggestionsOpen && suggestions[activeSuggestion] ? `${suggestionsId}-${activeSuggestion}` : undefined}
+                autoComplete="off" placeholder="Search by title or keyword" maxLength={240} value={query}
+                onFocus={() => { setActiveSuggestion(-1); setShowSuggestions(true) }}
+                onClick={() => setShowSuggestions(true)}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setQuery(value)
+                  if (!value.trim()) setSubmittedQuery("")
+                  setActiveSuggestion(-1)
+                  setShowSuggestions(true)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setShowSuggestions(false)
+                    setActiveSuggestion(-1)
+                  } else if (suggestions.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+                    event.preventDefault()
+                    setShowSuggestions(true)
+                    setActiveSuggestion((index) => event.key === "ArrowDown"
+                      ? (index + 1) % suggestions.length
+                      : index <= 0 ? suggestions.length - 1 : index - 1)
+                  }
+                }} />
+              {suggestionsOpen && (
+                <ul id={suggestionsId} role="listbox" className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md">
+                  {suggestions.map(({ value, recent }, index) => {
+                    const Icon = recent ? Clock3 : Search
+                    return (
+                      <li key={value} id={`${suggestionsId}-${index}`} role="option" aria-selected={index === activeSuggestion}>
+                        <button type="button" tabIndex={-1} onClick={() => submitSearch(value)}
+                          className={`flex w-full items-start gap-2 rounded-md px-2 py-2 text-left text-sm hover:bg-accent ${index === activeSuggestion ? "bg-accent" : ""}`}>
+                          <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{value}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+            <Button type="submit">Search</Button>
+          </div>
+          <select aria-label="Filter by project type" value={type} onChange={(event) => setType(event.target.value)} className="h-9 rounded-md border border-input bg-card px-3 text-sm">
+            <option value="">All project types</option>
+            <option value="Thesis">Thesis</option>
+            <option value="Capstone">Capstone</option>
+          </select>
+        </form>
+      )}
+      {results.length ? (
+        <div className="grid auto-rows-fr grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {results.map(({ project, excerpt }) => <FinalProjectCard key={`${mode}-${project.id}`} project={project} mode={mode} excerpt={excerpt} />)}
+        </div>
+      ) : (
+        <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+          {review ? "No completed projects in your assigned groups yet." : "No projects found. Try a shorter keyword or check your spelling."}
+        </p>
+      )}
+    </div>
+  )
 
   return (
     <section className="h-full overflow-y-auto">
@@ -168,28 +336,16 @@ export function FinalProjectsView({ published = [], own = [], review }: {
           </Button>
         )}
         <h1 className="font-display text-2xl font-semibold">{review ? "Completed Projects" : "Project Repository"}</h1>
-        {!review && own.length > 0 && (
-          <nav aria-label="Repository views" className="flex flex-wrap gap-2">
-            <Button variant={mode === "published" ? "default" : "outline"} aria-pressed={mode === "published"} onClick={() => setTab("published")}>Published Projects</Button>
-            <Button variant={mode === "own" ? "default" : "outline"} aria-pressed={mode === "own"} onClick={() => setTab("own")}>My Group Submissions</Button>
-          </nav>
-        )}
-        {mode === "published" && (
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-            <Input aria-label="Search published projects" placeholder="Search by title or keyword" value={query} onChange={(event) => setQuery(event.target.value)} />
-            <select aria-label="Filter by project type" value={type} onChange={(event) => setType(event.target.value)} className="h-9 rounded-md border border-input bg-card px-3 text-sm">
-              <option value="">All project types</option>
-              <option value="Thesis">Thesis</option>
-              <option value="Capstone">Capstone</option>
-            </select>
-          </div>
-        )}
-        <div className="space-y-3">
-          {projects.map((project) => <FinalProjectCard key={`${mode}-${project.id}-${project.status}-${project.revision}`} project={project} mode={mode} />)}
-          {projects.length === 0 && <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-            {review ? "No completed projects in your assigned groups yet." : "No published projects match your search."}
-          </p>}
-        </div>
+        {!review && own.length > 0 ? (
+          <Tabs value={mode} onValueChange={(value) => setTab(value === "own" ? "own" : "published")} className="gap-4">
+            <TabsList variant="line" aria-label="Repository views" className="w-full justify-start gap-4 border-b border-border px-0 sm:gap-6">
+              <TabsTrigger value="published" className="min-w-0 flex-none px-1 after:bg-primary">Published Projects</TabsTrigger>
+              <TabsTrigger value="own" className="min-w-0 flex-none whitespace-normal px-1 text-left after:bg-primary">My Group Submissions</TabsTrigger>
+            </TabsList>
+            <TabsContent value="published">{mode === "published" ? content : null}</TabsContent>
+            <TabsContent value="own">{mode === "own" ? content : null}</TabsContent>
+          </Tabs>
+        ) : content}
       </div>
     </section>
   )

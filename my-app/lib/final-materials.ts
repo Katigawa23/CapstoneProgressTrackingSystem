@@ -27,6 +27,8 @@ export const finalMaterialStatuses = {
 export type FinalProject = {
   id: string
   title: string
+  keywords?: string[]
+  abstract?: string | null
   type: "Thesis" | "Capstone"
   year: number
   members: string[]
