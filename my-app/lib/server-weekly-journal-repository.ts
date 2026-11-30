@@ -1,3 +1,5 @@
+import type { PoolClient } from "pg"
+import { journalCalendar, type CapstoneSchedule } from "@/lib/capstone-calendar"
 import { getDb } from "@/lib/server-db"
 import { listResearchProgressEvents } from "@/lib/server-research-progress"
 
@@ -42,7 +44,7 @@ type JournalInput = Omit<
 
 let schemaReady: Promise<unknown> | null = null
 
-async function ensureSchema() {
+export async function ensureWeeklyJournalSchema() {
   schemaReady ??= getDb().query(`
     create table if not exists weekly_journals (
       id uuid primary key default gen_random_uuid(),
@@ -143,7 +145,7 @@ function mapEntry(row: Record<string, unknown>): WeeklyJournalEntry {
 }
 
 export async function listWeeklyJournals(projectId: string) {
-  await ensureSchema()
+  await ensureWeeklyJournalSchema()
   const result = await getDb().query(
     `select * from weekly_journals where project_id = $1 order by week_number`,
     [projectId]
@@ -151,21 +153,16 @@ export async function listWeeklyJournals(projectId: string) {
   return result.rows.map(mapEntry)
 }
 
-export async function listWeeklyJournalAutoSummaries(projectId: string) {
+export async function listWeeklyJournalAutoSummaries(projectId: string, schedule: CapstoneSchedule | null = null) {
   const projectResult = await getDb().query<{ created_at: string }>(
     `select created_at from projects where id = $1`, [projectId]
   )
   if (!projectResult.rows[0]) return []
 
-  const dayMs = 24 * 60 * 60 * 1000
-  const manilaOffsetMs = 8 * 60 * 60 * 1000
-  const rawStartMs = new Date(projectResult.rows[0].created_at).getTime()
-  const startMs = Math.floor((rawStartMs + manilaOffsetMs) / dayMs) * dayMs
-  const weekMs = 7 * 24 * 60 * 60 * 1000
-  const weekOf = (value: string | null) => value
-    ? Math.max(1, Math.floor((new Date(value).getTime() + manilaOffsetMs - startMs) / weekMs) + 1)
-    : 1
-  await ensureSchema()
+  const today = Date.now()
+  const calendar = journalCalendar(projectResult.rows[0].created_at, schedule, today)
+  const weekOf = (value: string | null) => value ? calendar.weekAt(new Date(value).getTime()) : 1
+  await ensureWeeklyJournalSchema()
   const [tasksResult, commentsResult, attachmentsResult, linksResult, eventsResult, researchEvents] = await Promise.all([
     getDb().query(`select b.*, coalesce(u.name, b.assignee_id, 'Unassigned') as assignee_name
       from backlog b left join users u on u.microsoft_user_id = b.assignee_id
@@ -202,36 +199,42 @@ export async function listWeeklyJournalAutoSummaries(projectId: string) {
     })
     return summaries.get(week)!
   }
-  const today = Date.now()
-  const currentWeek = Math.max(1, Math.floor((today + manilaOffsetMs - startMs) / weekMs) + 1)
+  const currentWeek = calendar.weekAt(today)
   const formatEventDate = (value: string) => new Intl.DateTimeFormat("en-US", {
     month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
     timeZone: "Asia/Manila",
   }).format(new Date(value))
 
+  const statusEvents = eventsResult.rows.filter((event) => event.event_type === "status")
+  const tasksWithStatusEvents = new Set(statusEvents.map((event) => event.task_id))
+  const tasksWithCompletionEvents = new Set(statusEvents.filter((event) => event.new_value === "completed").map((event) => event.task_id))
   for (const row of tasksResult.rows) {
     const createdWeek = weekOf(row.created_at)
     const dueWeek = weekOf(row.due_date ?? row.created_at)
-    getWeek(createdWeek).weeklyObjectives.push(`${row.title} — ${row.priority} priority, due ${row.due_date ? formatEventDate(row.due_date) : "not set"}`)
-    getWeek(createdWeek).actionsTaken.push(`Task created: ${row.title} — ${formatEventDate(row.created_at)}`)
-    if (row.assignee_id) getWeek(createdWeek).memberContributions.push(`${row.assignee_name}: assigned to ${row.title}`)
-    const hasStatusEvent = eventsResult.rows.some((event) => event.task_id === row.id && event.event_type === "status")
-    if (row.status === "completed" && !hasStatusEvent) {
+    if (createdWeek !== null) {
+      if (row.status !== "completed") {
+        getWeek(createdWeek).weeklyObjectives.push(`${row.title} — ${row.priority} priority, due ${row.due_date ? formatEventDate(row.due_date) : "not set"}`)
+      }
+      getWeek(createdWeek).actionsTaken.push(`Task created: ${row.title} — ${formatEventDate(row.created_at)}`)
+      if (row.assignee_id) getWeek(createdWeek).memberContributions.push(`${row.assignee_name}: assigned to ${row.title}`)
+    }
+    if (dueWeek !== null && row.status === "completed" && !tasksWithCompletionEvents.has(row.id)) {
       getWeek(dueWeek).workCompleted.push(`${row.title} — ${row.assignee_name}`)
       if (!row.parent_id) getWeek(dueWeek).completedTasks.push(row.title)
     }
-    if (row.status === "revision" && !hasStatusEvent) {
+    if (currentWeek !== null && row.status === "revision" && !tasksWithStatusEvents.has(row.id)) {
       getWeek(currentWeek).challenges.push(`Revision required: ${row.title}`)
       getWeek(currentWeek).revisionTasks.set(row.id, { title: row.title })
       if (row.assignee_id) getWeek(currentWeek).memberContributions.push(`${row.assignee_name}: working on revision for ${row.title}`)
     }
-    if (row.due_date && new Date(row.due_date).getTime() < today && row.status !== "completed") {
+    if (currentWeek !== null && row.due_date && new Date(row.due_date).getTime() < today && row.status !== "completed") {
       getWeek(currentWeek).challenges.push(`Delayed task: ${row.title}`)
     }
-    if (dueWeek === currentWeek + 1 && row.status !== "completed") getWeek(currentWeek).nextWeekPlan.push(row.title)
+    if (currentWeek !== null && dueWeek === currentWeek + 1 && row.status !== "completed") getWeek(currentWeek).nextWeekPlan.push(row.title)
   }
   for (const row of eventsResult.rows) {
     const week = weekOf(row.occurred_at)
+    if (week === null) continue
     const when = formatEventDate(row.occurred_at)
     if (row.event_type === "status" && row.new_value === "completed") {
       getWeek(week).workCompleted.push(`${row.title} — completed by ${row.assignee_name}, ${when}`)
@@ -248,19 +251,24 @@ export async function listWeeklyJournalAutoSummaries(projectId: string) {
   }
   for (const row of commentsResult.rows) {
     const week = weekOf(row.created_at)
+    if (week === null) continue
     getWeek(week).actionsTaken.push(`${row.author} commented on ${row.title}: ${String(row.body).slice(0, 160)}`)
   }
   for (const row of attachmentsResult.rows) {
     const week = weekOf(row.uploaded_at)
+    if (week === null) continue
     getWeek(week).actionsTaken.push(`${row.actor} uploaded ${row.file_name} to ${row.title}`)
     getWeek(week).memberContributions.push(`${row.actor}: submitted evidence for ${row.title}`)
   }
   for (const row of linksResult.rows) {
     const week = weekOf(row.uploaded_at)
+    if (week === null) continue
     getWeek(week).actionsTaken.push(`${row.actor} added ${row.label} to ${row.title}`)
   }
   for (const row of researchEvents) {
-    const updates = getWeek(weekOf(row.recorded_at)).researchUpdates
+    const week = weekOf(row.recorded_at)
+    if (week === null) continue
+    const updates = getWeek(week).researchUpdates
     const previous = updates.get(row.task_id)
     if (row.difference || previous) {
       updates.set(row.task_id, {
@@ -303,11 +311,12 @@ export async function saveWeeklyJournal(
   weekNumber: number,
   userId: string,
   input: JournalInput,
-  submit: boolean
+  submit: boolean,
+  db: Pick<PoolClient, "query"> = getDb()
 ) {
-  await ensureSchema()
+  await ensureWeeklyJournalSchema()
   const status = submit ? "submitted" : "draft"
-  const result = await getDb().query(
+  const result = await db.query(
     `insert into weekly_journals (
        project_id, week_number, weekly_objectives, work_completed, member_contributions,
        challenges, actions_taken, next_week_plan, status,
@@ -339,13 +348,14 @@ export async function reviewWeeklyJournal(
   weekNumber: number,
   action: "feedback" | "approve",
   feedback: string,
-  userId: string
+  userId: string,
+  db: Pick<PoolClient, "query"> = getDb()
 ) {
-  await ensureSchema()
+  await ensureWeeklyJournalSchema()
   const status = action === "approve" ? "approved" : null
   const isAdviserReview = action !== "approve"
   if (isAdviserReview) {
-    await getDb().query(
+    await db.query(
       `insert into weekly_journals (project_id, week_number, status, created_by_user_id, submitted_at)
        values ($1, $2, 'submitted', $3, now())
        on conflict (project_id, week_number) do update set
@@ -356,7 +366,7 @@ export async function reviewWeeklyJournal(
       [projectId, weekNumber, userId]
     )
   }
-  const result = await getDb().query(
+  const result = await db.query(
     `update weekly_journals set
        adviser_feedback = case when $6 then $3 else adviser_feedback end,
        status = coalesce($4, status),

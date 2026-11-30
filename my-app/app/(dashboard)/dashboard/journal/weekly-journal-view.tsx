@@ -1,9 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock3, Download, ListChecks, Loader2, RefreshCw, Save, ShieldCheck, Sparkles, Target, TriangleAlert, Trophy, Upload, UserRoundCheck } from "lucide-react"
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, CheckCircle2, Clock3, Download, Loader2, RefreshCw, Save, ShieldCheck, Sparkles, Target, TriangleAlert, Trophy, Upload, UserRoundCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { capstonePhase, capstonePhaseLabels, journalCalendar, type CapstoneSchedule } from "@/lib/capstone-calendar"
 import type { ResearchApproach } from "@/lib/projects"
 
 type StoredStatus = "approved" | "submitted" | "draft"
@@ -19,17 +20,13 @@ type AutoSummary = Omit<Fields, "adviserFeedback"> & {
   revisionTasks?: { title: string; when?: string; subtasks: string[] }[]
   subtasks?: string[]
 }
-type Week = { week: number; dateRange: string }
+type Week = { week: number; dateRange: string; phase?: string }
 
 const EMPTY: Fields = { weeklyObjectives: "", workCompleted: "", memberContributions: "", challenges: "", actionsTaken: "", nextWeekPlan: "", adviserFeedback: "" }
 const FIELD_DEFINITIONS = [
-  { key: "weeklyObjectives", title: "Weekly objectives", description: "Goals and priorities scheduled for this week.", icon: Target, accent: "text-blue-500", iconBackground: "bg-blue-500/10" },
+  { key: "weeklyObjectives", title: "Weekly objectives", description: "Unfinished tasks added this week.", icon: Target, accent: "text-blue-500", iconBackground: "bg-blue-500/10" },
   { key: "workCompleted", title: "Work completed", description: "Finished tasks and measurable project progress.", icon: Trophy, accent: "text-emerald-500", iconBackground: "bg-emerald-500/10" },
-  { key: "challenges", title: "Challenges", description: "Blockers, revisions, and issues encountered.", icon: TriangleAlert, accent: "text-orange-500", iconBackground: "bg-orange-500/10" },
-  { key: "actionsTaken", title: "Actions taken", description: "Steps completed to move the project forward.", icon: ListChecks, accent: "text-cyan-500", iconBackground: "bg-cyan-500/10" },
 ] satisfies Array<{ key: keyof Fields; title: string; description: string; icon: typeof Target; accent: string; iconBackground: string }>
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000
-const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000
 function JournalStatusBadge({ entry }: { entry?: Entry }) {
   const approved = entry?.status === "approved"
   if (!approved && !entry?.adviserReviewedAt) return null
@@ -44,15 +41,15 @@ function JournalStatusBadge({ entry }: { entry?: Entry }) {
 function formatDate(date: Date) {
   return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "Asia/Manila" }).format(date)
 }
-function makeWeeks(created: string, now: number): Week[] {
-  const parsed = new Date(created).getTime()
-  const rawStart = Number.isNaN(parsed) ? now : parsed
-  const start = Math.floor((rawStart + MANILA_OFFSET_MS) / (24 * 60 * 60 * 1000)) * (24 * 60 * 60 * 1000) - MANILA_OFFSET_MS
-  const count = Math.floor(Math.max(0, now - start) / WEEK_MS) + 1
-  return Array.from({ length: count }, (_, index) => ({
-    week: index + 1,
-    dateRange: `${formatDate(new Date(start + index * WEEK_MS))} – ${formatDate(new Date(start + (index + 1) * WEEK_MS - 1))}`,
-  }))
+function makeWeeks(calendar: ReturnType<typeof journalCalendar>, isCapstone: boolean): Week[] {
+  return Array.from({ length: calendar.count }, (_, index) => {
+    const { start, end, phase } = calendar.window(index + 1)
+    return {
+      week: index + 1,
+      dateRange: `${formatDate(new Date(start))} – ${formatDate(new Date(Math.max(start, end - 1)))}`,
+      phase: isCapstone ? phase : undefined,
+    }
+  })
 }
 
 function getActivityStyle(content: string) {
@@ -120,7 +117,7 @@ function ActivityList({ content }: { content: string }) {
   </div>
 }
 
-type Props = { groupCreatedAt: string; projectName: string; projectId: string; initialNow: string; initialWeek?: number; canApprove: boolean; isPrivacyRestricted: boolean; userRole: string; members: string[]; advisers: string[]; researchApproach?: ResearchApproach }
+type Props = { groupCreatedAt: string; projectName: string; projectId: string; initialNow: string; initialWeek?: number; canApprove: boolean; isPrivacyRestricted: boolean; canSendFeedback: boolean; isCapstone: boolean; initialSchedule: CapstoneSchedule | null; members: string[]; advisers: string[]; researchApproach?: ResearchApproach }
 
 const researchProgressGuide: Record<ResearchApproach, string> = {
   Quantitative: "How many valid responses or measurements did the group collect? What numerical data did you check or analyze this week?",
@@ -128,10 +125,11 @@ const researchProgressGuide: Record<ResearchApproach, string> = {
   "Mixed Methods": "What numerical data and interview or observation findings did the group gather this week? Where did the findings agree or differ?",
 }
 
-export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, initialNow, initialWeek, canApprove, isPrivacyRestricted, userRole, members = [], advisers = [], researchApproach }: Props) {
+export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, initialNow, initialWeek, canApprove, isPrivacyRestricted, canSendFeedback, isCapstone, initialSchedule, members = [], advisers = [], researchApproach }: Props) {
   const [now, setNow] = React.useState(() => new Date(initialNow).getTime())
-  const [selected, setSelected] = React.useState<Week | null>(() =>
-    makeWeeks(groupCreatedAt, new Date(initialNow).getTime()).find((week) => week.week === initialWeek) ?? null)
+  const [selectedWeek, setSelectedWeek] = React.useState<number | null>(initialWeek ?? null)
+  const [schedule, setSchedule] = React.useState(initialSchedule)
+  const [phaseRefresh, setPhaseRefresh] = React.useState(0)
   const [entries, setEntries] = React.useState<Entry[]>([])
   const [autoSummaries, setAutoSummaries] = React.useState<AutoSummary[]>([])
   const [form, setForm] = React.useState<Fields>(EMPTY)
@@ -139,39 +137,72 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
   const [loadError, setLoadError] = React.useState("")
   const [saving, setSaving] = React.useState(false)
   const [message, setMessage] = React.useState("")
-  const weeks = React.useMemo(() => makeWeeks(groupCreatedAt, now), [groupCreatedAt, now])
+  const calendar = React.useMemo(() => journalCalendar(groupCreatedAt, schedule, now), [groupCreatedAt, schedule, now])
+  const weeks = React.useMemo(() => makeWeeks(calendar, isCapstone), [calendar, isCapstone])
+  const selected = weeks.find(({ week }) => week === selectedWeek)
+  const phase = capstonePhase(schedule)
+  const isPaused = phase === "break"
+  const journalUrl = `/api/weekly-journals?projectId=${encodeURIComponent(projectId)}`
+  const phaseKey = `${schedule?.endedAt ?? ""}/${schedule?.resumedAt ?? ""}`
   const entry = selected ? entries.find((item) => item.weekNumber === selected.week) : undefined
   const autoSummary = selected ? autoSummaries.find((item) => item.weekNumber === selected.week) : undefined
-  const adviserCanReview = userRole === "faculty" && (!entry || ((entry.status === "draft" || entry.status === "submitted") && !entry.adviserReviewedAt))
+  const adviserCanReview = !isPaused && canSendFeedback && (!entry || ((entry.status === "draft" || entry.status === "submitted") && !entry.adviserReviewedAt))
 
   React.useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setLoadError("")
-    fetch(`/api/weekly-journals?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Failed to load journals"); setEntries(data.entries); setAutoSummaries(data.autoSummaries ?? []) })
+    fetch(journalUrl, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Failed to load journals"); setEntries(data.entries); setAutoSummaries(data.autoSummaries ?? []); setSchedule(data.schedule ?? null); setNow(Date.now()) })
       .catch((error) => { if (error.name !== "AbortError") setLoadError(error.message) })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [projectId])
+  }, [journalUrl, phaseRefresh])
 
   React.useEffect(() => { setForm(entry ? { ...EMPTY, ...entry } : EMPTY); setMessage("") }, [entry, selected])
   React.useEffect(() => {
-    const parsedCreated = new Date(groupCreatedAt).getTime()
-    if (Number.isNaN(parsedCreated)) return
-    const created = Math.floor((parsedCreated + MANILA_OFFSET_MS) / (24 * 60 * 60 * 1000)) * (24 * 60 * 60 * 1000) - MANILA_OFFSET_MS
-    const next = created + (Math.floor(Math.max(0, Date.now() - created) / WEEK_MS) + 1) * WEEK_MS
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(Math.max(next - Date.now(), 1000), 2_147_483_647))
+    if (calendar.nextWeekAt === null) return
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(Math.max(calendar.nextWeekAt - Date.now(), 1000), 2_147_483_647))
     return () => window.clearTimeout(timer)
-  }, [groupCreatedAt, now])
+  }, [calendar.nextWeekAt])
+
+  React.useEffect(() => {
+    if (!isCapstone) return
+    const controller = new AbortController()
+    async function checkPhase() {
+      if (document.visibilityState !== "visible") return
+      try {
+        const response = await fetch(journalUrl + "&phaseOnly=1", { cache: "no-store", signal: controller.signal })
+        if (!response.ok) return
+        const { schedule: latest } = await response.json() as { schedule: CapstoneSchedule | null }
+        if (!controller.signal.aborted && `${latest?.endedAt ?? ""}/${latest?.resumedAt ?? ""}` !== phaseKey) {
+          setSchedule(latest)
+          setNow(Date.now())
+          setPhaseRefresh((value) => value + 1)
+        }
+      } catch {
+        // Retry at the next scheduled check.
+      }
+    }
+    const timer = window.setInterval(checkPhase, 30_000)
+    document.addEventListener("visibilitychange", checkPhase)
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", checkPhase)
+    }
+  }, [isCapstone, journalUrl, phaseKey])
 
   async function update(action: "feedback" | "approve") {
-    if (!selected || saving) return
+    if (!selected || saving || isPaused) return
     setSaving(true); setMessage("")
     try {
       const response = await fetch("/api/weekly-journals", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId, weekNumber: selected.week, action, ...form }) })
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || "Failed to update journal")
+      if (!response.ok) {
+        if (response.status === 409 && isCapstone) setPhaseRefresh((value) => value + 1)
+        throw new Error(data.error || "Failed to update journal")
+      }
       setEntries((current) => [...current.filter((item) => item.weekNumber !== data.entry.weekNumber), data.entry])
       setMessage(action === "approve" ? "Journal approved." : "Feedback saved. Journal marked as reviewed by adviser.")
     } catch (error) { setMessage(error instanceof Error ? error.message : "Failed to update journal") }
@@ -310,21 +341,27 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
       </span>
       <div>
         <h1 className="font-display text-2xl font-semibold tracking-tight">Weekly Journal</h1>
+        {isCapstone ? <p className="mt-1 text-xs font-medium text-muted-foreground">
+          {capstonePhaseLabels[phase]} {isPaused ? "· Weekly Journal paused" : `· Week ${calendar.count}`}
+        </p> : null}
         {researchApproach && !isPrivacyRestricted ? (
           <p className="mt-1 text-xs text-muted-foreground">Research approach · {researchApproach}</p>
         ) : null}
       </div>
     </header>
+    {isPaused ? <p role="status" className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">
+      Journal entries are read-only during the break. Week {calendar.count + 1} opens when the coordinator starts Capstone 2.
+    </p> : null}
     {loadError ? <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">{loadError}</p> : null}
     {!selected ? <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
       <div className="mb-4 flex items-center justify-between"><div><h2 className="text-sm font-semibold">Journal weeks</h2><p className="text-xs text-muted-foreground">Select a week to view its journal entry.</p></div><div className="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />{weeks.length} {weeks.length === 1 ? "week" : "weeks"}</div></div>
-      {loading ? <div className="flex h-28 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin" /></div> : <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{weeks.map((week) => { const saved = entries.find((item) => item.weekNumber === week.week); const automatic = autoSummaries.find((item) => item.weekNumber === week.week); const hasAutomatic = automatic && Object.entries(automatic).some(([key, value]) => key !== "weekNumber" && typeof value === "string" && value.length > 0); return <button key={week.week} onClick={() => setSelected(week)} className="group rounded-[6px] border bg-background p-3 text-left hover:bg-muted/40"><div className="flex justify-between"><div className="flex h-8 w-8 items-center justify-center rounded bg-muted text-sm font-semibold">{week.week}</div><JournalStatusBadge entry={saved} /></div><h3 className="mt-3 text-sm font-semibold">Week {week.week}</h3><p className="text-xs text-muted-foreground">{week.dateRange}</p><div className="mt-3 flex justify-between text-xs text-muted-foreground"><span>{saved || hasAutomatic ? "Open journal entry" : "No journal entry yet."}</span><ArrowRight className="h-3.5 w-3.5" /></div></button> })}</div>}
+      {loading ? <div className="flex h-28 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin" /></div> : <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{weeks.map((week) => { const saved = entries.find((item) => item.weekNumber === week.week); const automatic = autoSummaries.find((item) => item.weekNumber === week.week); const hasAutomatic = automatic && Object.entries(automatic).some(([key, value]) => key !== "weekNumber" && typeof value === "string" && value.length > 0); return <button key={week.week} onClick={() => setSelectedWeek(week.week)} className="group rounded-[6px] border bg-background p-3 text-left hover:bg-muted/40"><div className="flex justify-between"><div className="flex h-8 w-8 items-center justify-center rounded bg-muted text-sm font-semibold">{week.week}</div><JournalStatusBadge entry={saved} /></div><h3 className="mt-3 text-sm font-semibold">{week.phase ? `${week.phase} · ` : ""}Week {week.week}</h3><p className="text-xs text-muted-foreground">{week.dateRange}</p><div className="mt-3 flex justify-between text-xs text-muted-foreground"><span>{saved || hasAutomatic ? "Open journal entry" : "No journal entry yet."}</span><ArrowRight className="h-3.5 w-3.5" /></div></button> })}</div>}
     </section> : <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden"><button onClick={() => setSelected(null)} className="inline-flex h-8 items-center gap-2 rounded-[6px] border bg-card px-3 text-xs font-medium"><ArrowLeft className="h-3.5 w-3.5" />Back to weeks</button><div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden"><button onClick={() => setSelectedWeek(null)} className="inline-flex h-8 items-center gap-2 rounded-[6px] border bg-card px-3 text-xs font-medium"><ArrowLeft className="h-3.5 w-3.5" />Back to weeks</button><div className="flex gap-2">
         {!isPrivacyRestricted ? <button type="button" onClick={downloadPdf} className="inline-flex h-8 items-center gap-2 rounded-[6px] border px-3 text-xs"><Download className="h-3.5 w-3.5" />Download PDF</button> : null}
-        {canApprove && entry?.status === "submitted" && entry.adviserReviewedAt ? <button disabled={saving} onClick={() => update("approve")} className="inline-flex h-8 items-center gap-2 rounded-[6px] bg-emerald-600 px-3 text-xs font-semibold text-white"><CheckCircle2 className="h-3.5 w-3.5" />Approve journal</button> : null}
+        {!isPaused && canApprove && entry?.status === "submitted" && entry.adviserReviewedAt ? <button disabled={saving} onClick={() => update("approve")} className="inline-flex h-8 items-center gap-2 rounded-[6px] bg-emerald-600 px-3 text-xs font-semibold text-white"><CheckCircle2 className="h-3.5 w-3.5" />Approve journal</button> : null}
       </div></div>
-      <section className="overflow-hidden rounded-xl border bg-card shadow-sm dark:border-[var(--border)] dark:bg-[var(--card)] dark:shadow-none"><div className="flex items-start justify-between border-b bg-gradient-to-r from-[color:rgba(var(--brand-primary-rgb),0.12)] via-transparent to-transparent p-5"><div className="flex gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--brand-primary-fixed)] text-white shadow-sm"><BookOpen className="h-5 w-5" /></div><div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--brand-primary-fixed)]">Weekly progress report</p><h2 className="mt-0.5 font-display text-base font-semibold">Week {selected.week} journal</h2><p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />{selected.dateRange}</p></div></div><JournalStatusBadge entry={entry} /></div>
+      <section className="overflow-hidden rounded-xl border bg-card shadow-sm dark:border-[var(--border)] dark:bg-[var(--card)] dark:shadow-none"><div className="flex items-start justify-between border-b bg-gradient-to-r from-[color:rgba(var(--brand-primary-rgb),0.12)] via-transparent to-transparent p-5"><div className="flex gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--brand-primary-fixed)] text-white shadow-sm"><BookOpen className="h-5 w-5" /></div><div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--brand-primary-fixed)]">Weekly progress report</p><h2 className="mt-0.5 font-display text-base font-semibold">{selected.phase ? `${selected.phase} · ` : ""}Week {selected.week} journal</h2><p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />{selected.dateRange}</p></div></div><JournalStatusBadge entry={entry} /></div>
         {isPrivacyRestricted ? <div className="space-y-4 p-4">
           <div className="flex items-start gap-3 rounded-lg border border-blue-500/20 bg-blue-500/5 p-4">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500"><ShieldCheck className="h-4.5 w-4.5" /></div>
@@ -341,9 +378,9 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
         </div> : <>
         <Tabs key={`${projectId}-${selected.week}`} defaultValue="weeklyObjectives" className="gap-4 p-4">
           <div className="min-w-0 rounded-xl border border-border bg-muted/30 p-1.5">
-            <TabsList aria-label="Weekly journal sections" className="grid h-auto w-full grid-cols-2 gap-1 bg-transparent p-0 md:grid-cols-4">
+            <TabsList aria-label="Weekly journal sections" className="grid h-auto w-full grid-cols-2 gap-1 bg-transparent p-0">
               {FIELD_DEFINITIONS.map(({ key, title, icon: Icon }) => (
-                <TabsTrigger key={key} value={key} className="h-auto min-h-10 min-w-0 justify-start whitespace-normal rounded-lg px-2 py-2 text-left text-xs leading-tight data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-[var(--brand-primary-fixed)] dark:data-[state=active]:text-cyan-300 sm:px-3">
+                <TabsTrigger key={key} value={key} className="h-auto min-h-10 min-w-0 justify-center whitespace-normal rounded-lg px-2 py-2 text-center text-xs leading-tight data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-[var(--brand-primary-fixed)] dark:data-[state=active]:text-cyan-300 sm:px-3">
                   <Icon className="size-4 shrink-0" aria-hidden="true" />{title}
                 </TabsTrigger>
               ))}

@@ -1,5 +1,4 @@
 import { hasEmoji, stripEmoji } from "@/lib/text-validation"
-import type { ProjectWorkflowPreset } from "@/lib/project-workflow-presets"
 
 export const researchApproaches = ["Quantitative", "Qualitative", "Mixed Methods"] as const
 export type ResearchApproach = (typeof researchApproaches)[number]
@@ -18,6 +17,13 @@ export function isThesisGroupType(value: string) {
   return /\bthesis\b/i.test(value)
 }
 
+export function supportsResearchTracking(project?: { projectType?: string; researchApproach?: string | null } | null) {
+  if (!project) return false
+  const type = project.projectType?.trim() ?? ""
+  // Older groups may predate the required group type and research approach fields.
+  return Boolean(project.researchApproach || !type || /\b(?:capstone|thesis|research)\b/i.test(type))
+}
+
 export const PROJECT_STORAGE_KEY = "dashboard-project"
 export const PROJECT_COOKIE_KEY = "dashboard-project"
 export const PROJECTS_COOKIE_KEY = "dashboard-projects"
@@ -26,7 +32,7 @@ export const PROJECTS_STORAGE_KEY = "dashboard-projects"
 export const PROJECTS_CHANGE_EVENT = "dashboard-projects-change"
 export const PROJECT_ACCESS_STORAGE_KEY = "dashboard-project-access"
 export const PROJECT_ARCHIVE_STORAGE_KEY = "dashboard-project-archive"
-export const PROJECT_TITLE_MAX_LENGTH = 40
+export const PROJECT_TITLE_MAX_LENGTH = 200
 export const PROJECT_METADATA_MAX_LENGTH = 60
 export const OTHER_PROJECT_OPTION = "__other__"
 
@@ -70,6 +76,7 @@ export type DashboardProject = {
   syTerm: string
   projectType: string
   researchApproach?: ResearchApproach
+  completedAt?: string
   createdAt: string
   archivedAt?: string
   archivedBy?: string
@@ -101,7 +108,6 @@ type CookieStoreLike = {
 }
 
 export type CreateDashboardProjectInput = {
-  workflowPreset?: ProjectWorkflowPreset
   researchApproach?: ResearchApproach
   name: string
   members: string[]
@@ -278,6 +284,7 @@ function normalizeStoredProject(project: unknown): DashboardProject | null {
     syTerm: typeof candidate.syTerm === "string" ? candidate.syTerm : "",
     projectType: typeof candidate.projectType === "string" ? candidate.projectType : "",
     researchApproach: isResearchApproach(candidate.researchApproach) ? candidate.researchApproach : undefined,
+    completedAt: typeof candidate.completedAt === "string" ? candidate.completedAt : undefined,
     createdAt: normalizeProjectCreatedAt(candidate.createdAt),
   }
 }
@@ -634,7 +641,6 @@ export function createDashboardProject({
   yearLevel,
   syTerm,
   projectType,
-  workflowPreset,
   researchApproach,
 }: CreateDashboardProjectInput): Promise<DashboardProject> {
   return fetch("/api/projects", {
@@ -643,7 +649,7 @@ export function createDashboardProject({
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      name: name.trim().slice(0, PROJECT_TITLE_MAX_LENGTH),
+      name: name.trim(),
       members,
       advisers: Array.isArray(advisers) ? advisers : [],
       sprintCreatorUserIds: Array.isArray(sprintCreatorUserIds) ? sprintCreatorUserIds : [],
@@ -655,7 +661,6 @@ export function createDashboardProject({
       yearLevel: yearLevel.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
       syTerm: syTerm.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
       projectType: projectType.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
-      workflowPreset,
       researchApproach,
     }),
   }).then(async (response) => {

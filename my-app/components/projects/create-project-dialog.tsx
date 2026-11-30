@@ -3,7 +3,7 @@
 import * as React from "react"
 import { ArrowUpRight, Check, CircleUserRound, Loader2, Search, UserRound, X } from "lucide-react"
 import { hasInvalidTaskTitleCharacters, TASK_TITLE_CHARACTERS_ERROR } from "@/lib/text-validation"
-import { isProjectWorkflowPreset, projectWorkflowPresets, type ProjectWorkflowPreset } from "@/lib/project-workflow-presets"
+import { isCapstoneProject } from "@/lib/capstone-calendar"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -66,7 +66,7 @@ type CreateProjectDialogProps = {
   memberOptions: ProjectMemberOption[]
   memberOptionsError: boolean
   memberOptionsLoading: boolean
-  onCreateProject: (workflowPreset: ProjectWorkflowPreset, researchApproach?: ResearchApproach) => Promise<unknown>
+  onCreateProject: (researchApproach?: ResearchApproach) => Promise<unknown>
   onAdviserRemove: (adviserId: string) => void
   onAdviserSearchChange: (value: string) => void
   onAdviserSelect: (adviser: ProjectMemberOption) => void
@@ -102,6 +102,7 @@ type CreateProjectDialogProps = {
 
 type SelectWithCustomInputProps = {
   customInputPlaceholder: string
+  disabled?: boolean
   customValue: string
   id: string
   label: string
@@ -145,6 +146,7 @@ function getMemberDisplayName(name: string) {
 
 function SelectWithCustomInput({
   customInputPlaceholder,
+  disabled,
   customValue,
   id,
   label,
@@ -168,7 +170,7 @@ function SelectWithCustomInput({
       <label htmlFor={id} className="text-sm font-medium text-slate-900 dark:text-slate-100">
         {label} <span className="text-red-500">*</span>
       </label>
-      <Select value={value} onValueChange={onValueChange}>
+      <Select value={value} onValueChange={onValueChange} disabled={disabled}>
         <SelectTrigger
           id={id}
           className="h-8 w-full rounded-[2px] border-border/70 bg-white text-sm dark:border-[var(--border)] dark:bg-[var(--card)] dark:text-slate-100"
@@ -246,7 +248,6 @@ export function CreateProjectDialog({
   onCancelStudentTransfer,
 }: CreateProjectDialogProps) {
   const [memberPickerOpen, setMemberPickerOpen] = React.useState(false)
-  const [workflowPreset, setWorkflowPreset] = React.useState<ProjectWorkflowPreset>("existing")
   const [researchApproach, setResearchApproach] = React.useState<ResearchApproach>()
   const [adviserPickerOpen, setAdviserPickerOpen] = React.useState(false)
   const [discardWarningOpen, setDiscardWarningOpen] = React.useState(false)
@@ -256,7 +257,10 @@ export function CreateProjectDialog({
   const [configurationStatus, setConfigurationStatus] = React.useState<"loading" | "ready" | "error">("loading")
   const [configurationAttempt, setConfigurationAttempt] = React.useState(0)
   const hasInvalidTitle = hasInvalidTaskTitleCharacters(projectTitle)
-  const displayedTitleError = hasInvalidTitle ? TASK_TITLE_CHARACTERS_ERROR : null
+  const displayedTitleError = hasInvalidTitle ? TASK_TITLE_CHARACTERS_ERROR
+    : projectTitle.trim().length > PROJECT_TITLE_MAX_LENGTH
+      ? `Title must be ${PROJECT_TITLE_MAX_LENGTH} characters or fewer.`
+      : null
   const isProgramComplete = projectProgram.trim().length > 0
   const isYearLevelComplete = projectYearLevel.trim().length > 0
   const isSyTermComplete =
@@ -265,7 +269,15 @@ export function CreateProjectDialog({
   const isProjectTypeComplete =
     projectType.trim().length > 0 &&
     (projectType !== OTHER_PROJECT_OPTION || projectTypeOther.trim().length > 0)
-  const isThesis = isThesisGroupType(projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType)
+  const resolvedType = projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType
+  const isThesis = isThesisGroupType(resolvedType)
+  const isCapstone = isCapstoneProject(resolvedType)
+  const assignedProgram = showAdviserField && configurationStatus === "ready" && configurationOptions.programs.length === 1
+    ? configurationOptions.programs[0] : undefined
+
+  React.useEffect(() => {
+    if (open && assignedProgram && projectProgram !== assignedProgram) onProjectProgramChange(assignedProgram)
+  }, [open, assignedProgram, projectProgram, onProjectProgramChange])
   const missingFields = [
     ...(!projectTitle.trim() ? [{ id: "project-title", label: "title" }] : []),
     ...(!isProgramComplete ? [{ id: "project-program", label: "program" }] : []),
@@ -279,9 +291,8 @@ export function CreateProjectDialog({
   ]
   const [submitAttempted, setSubmitAttempted] = React.useState(false)
   const hasUnsavedChanges = Boolean(
-    workflowPreset !== "existing" ||
     projectTitle.trim() ||
-    projectProgram.trim() ||
+    (projectProgram.trim() && !assignedProgram) ||
     projectType.trim() ||
     projectTypeOther.trim() ||
     projectYearLevel.trim() ||
@@ -294,7 +305,6 @@ export function CreateProjectDialog({
   React.useEffect(() => {
     if (!open) {
       setSubmitAttempted(false)
-      setWorkflowPreset("existing")
       setResearchApproach(undefined)
       setMemberPickerOpen(false)
       setAdviserPickerOpen(false)
@@ -356,12 +366,12 @@ export function CreateProjectDialog({
     if (isSubmitting) return
     setSubmitAttempted(true)
     if (configurationStatus !== "ready") return
-    const fieldId = hasInvalidTitle ? "project-title" : missingFields[0]?.id
+    const fieldId = displayedTitleError ? "project-title" : missingFields[0]?.id
     if (fieldId) {
       document.getElementById(fieldId)?.focus()
       return
     }
-    await onCreateProject(workflowPreset, isThesis ? researchApproach : undefined)
+    await onCreateProject(isThesis ? researchApproach : undefined)
   }
 
   function requestClose() {
@@ -400,23 +410,6 @@ export function CreateProjectDialog({
 
         <form className="flex min-h-0 flex-1 flex-col gap-3 py-1" onSubmit={handleSubmit}>
           <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <label htmlFor="project-workflow-preset" className="text-sm font-medium">Workflow preset</label>
-              <select
-                id="project-workflow-preset"
-                className="h-8 rounded border bg-background px-2 text-sm"
-                value={workflowPreset}
-                disabled={isSubmitting}
-                onChange={(event) => {
-                  if (isProjectWorkflowPreset(event.target.value)) setWorkflowPreset(event.target.value)
-                }}
-              >
-                {Object.entries(projectWorkflowPresets).map(([id, preset]) =>
-                  <option key={id} value={id}>{preset.label}</option>
-                )}
-              </select>
-              <p className="text-xs text-muted-foreground">{projectWorkflowPresets[workflowPreset].description}</p>
-            </div>
             <div className="flex flex-col gap-2">
               <label htmlFor="project-title" className="text-sm font-medium text-slate-900 dark:text-slate-100">
                 {useGroupTerminology ? "Group" : "Project"} title <span className="text-red-500">*</span>
@@ -427,7 +420,6 @@ export function CreateProjectDialog({
                 aria-describedby={displayedTitleError ? "project-title-error" : undefined}
                 value={projectTitle}
                 onChange={(event) => onProjectTitleChange(event.target.value)}
-                maxLength={PROJECT_TITLE_MAX_LENGTH}
                 placeholder="Capstone Progress Tracker"
                 className="h-8 rounded-[2px] border-border/70 bg-white text-sm dark:border-[var(--border)] dark:bg-[var(--card)] dark:text-slate-100 dark:placeholder:text-slate-500"
               />
@@ -440,6 +432,7 @@ export function CreateProjectDialog({
             </div>
 
             <SelectWithCustomInput
+              disabled={Boolean(assignedProgram)}
               id="project-program"
               label="Program"
               value={projectProgram}
@@ -482,11 +475,12 @@ export function CreateProjectDialog({
             ) : null}
 
             <SelectWithCustomInput
+              disabled={isCapstone}
               id="project-year-level"
               label="Year level"
               value={projectYearLevel}
               onValueChange={onProjectYearLevelChange}
-              options={configurationOptions.yearLevels}
+              options={isCapstone ? [projectYearLevel] : configurationOptions.yearLevels}
               placeholder="Select a year level"
               customValue=""
               onCustomValueChange={() => undefined}

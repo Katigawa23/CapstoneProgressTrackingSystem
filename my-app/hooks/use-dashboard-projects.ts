@@ -3,7 +3,7 @@
 import * as React from "react"
 
 import { readClientAuthSession, type AuthenticatedUser } from "@/lib/auth-client"
-import type { ProjectWorkflowPreset } from "@/lib/project-workflow-presets"
+import { isCapstoneProject } from "@/lib/capstone-calendar"
 import type { ResearchApproach } from "@/lib/projects"
 import {
   cacheDashboardProjects,
@@ -76,11 +76,12 @@ export function useDashboardProjects({
   const [team, setTeam] = React.useState<DashboardProject | null>(initialTeam)
   const [projectTitle, setProjectTitle] = React.useState("")
   const [projectProgram, setProjectProgram] = React.useState("")
-  const [projectYearLevel, setProjectYearLevel] = React.useState("")
+  const [manualYearLevel, setProjectYearLevel] = React.useState("")
   const [projectSyTerm, setProjectSyTerm] = React.useState("")
   const [projectSyTermOther, setProjectSyTermOther] = React.useState("")
   const [projectType, setProjectType] = React.useState("")
   const [projectTypeOther, setProjectTypeOther] = React.useState("")
+  const projectYearLevel = isCapstoneProject(projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType) ? "3rd Year" : manualYearLevel
   const [memberSearch, setMemberSearch] = React.useState("")
   const [memberOptions, setMemberOptions] = React.useState<ProjectMemberOption[]>([])
   const [memberOptionsLoading, setMemberOptionsLoading] = React.useState(false)
@@ -285,7 +286,7 @@ export function useDashboardProjects({
     }
 
     const currentGroup = projects.find((project) =>
-      project.memberUserIds.some((memberUserId) => memberUserId === member.id)
+      !project.completedAt && project.memberUserIds.some((memberUserId) => memberUserId === member.id)
     )
 
     if (currentGroup) {
@@ -348,7 +349,7 @@ export function useDashboardProjects({
     [projects]
   )
 
-  const createProject = React.useCallback(async (workflowPreset?: ProjectWorkflowPreset, researchApproach?: ResearchApproach) => {
+  const createProject = React.useCallback(async (researchApproach?: ResearchApproach) => {
     if (isCreatingProject) {
       return null
     }
@@ -408,7 +409,6 @@ export function useDashboardProjects({
         yearLevel,
         syTerm,
         projectType: resolvedProjectType,
-        workflowPreset,
         researchApproach,
       })
     } catch (error) {
@@ -430,7 +430,7 @@ export function useDashboardProjects({
       nextProject,
       ...getDashboardProjects()
         .filter((project) => project.id !== nextProject.id)
-        .map((project) => ({
+        .map((project) => project.completedAt ? project : ({
           ...project,
           memberUserIds: project.memberUserIds.filter(
             (memberUserId) => !transferMemberUserIds.has(memberUserId)

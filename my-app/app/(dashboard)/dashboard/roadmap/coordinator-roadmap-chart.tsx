@@ -44,18 +44,25 @@ function getTaskMonthKey(item: BacklogApiItem) {
 
 export function CoordinatorRoadmapChart({
   groupCreatedAt,
+  phaseStart,
   items,
 }: {
   groupCreatedAt: string
+  phaseStart?: string
   items: BacklogApiItem[]
 }) {
   const createdAt = new Date(groupCreatedAt)
   const safeCreatedAt = Number.isNaN(createdAt.getTime()) ? new Date() : createdAt
+  const firstMonth = phaseStart
+    ? new Date(new Date(phaseStart).getTime() + 8 * 60 * 60 * 1000)
+    : safeCreatedAt
+  const year = phaseStart ? firstMonth.getUTCFullYear() : firstMonth.getFullYear()
+  const month = phaseStart ? firstMonth.getUTCMonth() : firstMonth.getMonth()
   const rootItems = items.filter((item) => !item.parentId)
   const roadmapData = Array.from({ length: 5 }, (_, index) => {
     const monthStart = new Date(
-      safeCreatedAt.getFullYear(),
-      safeCreatedAt.getMonth() + index,
+      year,
+      month + index,
       1
     )
     const monthKey = getMonthKey(monthStart)
@@ -74,10 +81,11 @@ export function CoordinatorRoadmapChart({
           : 0,
     }
   })
-  const groupCreatedLabel = safeCreatedAt.toLocaleDateString("en-US", {
+  const startLabel = (phaseStart ? new Date(phaseStart) : safeCreatedAt).toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
     year: "numeric",
+    ...(phaseStart ? { timeZone: "Asia/Manila" } : {}),
   })
 
   return (
@@ -94,10 +102,10 @@ export function CoordinatorRoadmapChart({
 
         <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
           <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-            Group created
+            {phaseStart ? "Capstone 2 started" : "Group created"}
           </p>
           <p className="mt-0.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-            {groupCreatedLabel}
+            {startLabel}
           </p>
         </div>
       </div>

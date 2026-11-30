@@ -103,7 +103,7 @@ function formatAttachmentLimit(limit: number) {
 }
 
 export function DashboardBoard({
-  researchApproach,
+  supportsResearchTracking,
   todos: incomingTodos,
   openTodoId = null,
   onTaskDialogClose,
@@ -1659,7 +1659,7 @@ export function DashboardBoard({
                     onAddLink={(value) => handleAddWebLink(selectedTodo.id, value)}
                     onArchiveLink={(value) => handleArchiveLinkRequest(selectedTodo.id, value)}
                   />
-                  {researchApproach && canAccessComments ? (
+                  {supportsResearchTracking && canAccessComments ? (
                     <TaskResearchProgress
                       key={selectedTodo.id}
                       taskId={selectedTodo.id}

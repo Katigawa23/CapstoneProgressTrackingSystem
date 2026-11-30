@@ -1,19 +1,25 @@
 import { Map } from "lucide-react"
+import Link from "next/link"
 
+import { capstonePhase, capstonePhaseLabels, isCapstoneProject } from "@/lib/capstone-calendar"
 import { readAuthenticatedUser } from "@/lib/server-auth"
+import { listCapstoneSchedules } from "@/lib/server-capstone-phases"
 import { getSelectedProjectData } from "../data"
 
 import { CoordinatorRoadmapChart } from "./coordinator-roadmap-chart"
 import { CoordinatorRoadmapOverview } from "./coordinator-roadmap-overview"
 
-export default async function RoadmapPage() {
+export default async function RoadmapPage({ searchParams }: {
+  searchParams: Promise<{ projectId?: string; phase?: string }>
+}) {
   const user = await readAuthenticatedUser()
 
   if (!user?.id) {
     return null
   }
 
-  const { selectedProject, items } = await getSelectedProjectData()
+  const params = await searchParams
+  const { selectedProject, items } = await getSelectedProjectData(params.projectId)
 
   if (!selectedProject) {
     return (
@@ -22,6 +28,23 @@ export default async function RoadmapPage() {
       </div>
     )
   }
+
+  const isCapstone = isCapstoneProject(selectedProject.projectType)
+  const schedule = isCapstone
+    ? (await listCapstoneSchedules([selectedProject.id])).get(selectedProject.id) ?? null
+    : null
+  const currentPhase = capstonePhase(schedule)
+  const phase = params.phase === "capstone1" || params.phase === "capstone2"
+    ? params.phase
+    : currentPhase === "capstone2" ? "capstone2" : "capstone1"
+  const isUpcoming = isCapstone && phase === "capstone2" && !schedule?.resumedAt
+  const phaseItems = isCapstone && schedule
+    ? items.filter((item) => {
+        const createdAt = Date.parse(item.createdAt ?? "")
+        const forCapstone2 = createdAt >= Date.parse(schedule.endedAt)
+        return phase === "capstone2" ? forCapstone2 : !forCapstone2
+      })
+    : items
 
   return (
     <div className="h-full overflow-y-auto pb-8 pr-1">
@@ -35,11 +58,38 @@ export default async function RoadmapPage() {
           </h1>
         </header>
 
-        <CoordinatorRoadmapChart
-          groupCreatedAt={selectedProject.createdAt}
-          items={items}
-        />
-        <CoordinatorRoadmapOverview project={selectedProject} items={items} />
+        {isCapstone && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <nav aria-label="Capstone phase" className="inline-flex gap-1 rounded-xl border border-border bg-card p-1">
+              {(["capstone1", "capstone2"] as const).map((option) => (
+                <Link
+                  key={option}
+                  href={{ pathname: "/dashboard/roadmap", query: { projectId: selectedProject.id, phase: option } }}
+                  aria-current={phase === option ? "page" : undefined}
+                  className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${phase === option ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                >
+                  {capstonePhaseLabels[option]}
+                </Link>
+              ))}
+            </nav>
+            <span className="text-sm text-muted-foreground">Group status · {capstonePhaseLabels[currentPhase]}</span>
+          </div>
+        )}
+
+        {isUpcoming ? (
+          <p className="rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground">
+            Capstone 2 progress will appear here once the coordinator starts that phase.
+          </p>
+        ) : (
+          <>
+            <CoordinatorRoadmapChart
+              groupCreatedAt={selectedProject.createdAt}
+              phaseStart={isCapstone && phase === "capstone2" ? schedule?.resumedAt ?? undefined : undefined}
+              items={phaseItems}
+            />
+            <CoordinatorRoadmapOverview project={selectedProject} items={phaseItems} />
+          </>
+        )}
       </div>
     </div>
   )

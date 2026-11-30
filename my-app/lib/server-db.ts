@@ -87,7 +87,7 @@ function isReadOnlyQuery(query: unknown) {
   return false
 }
 
-function isRetryableConnectionError(error: unknown) {
+export function isRetryableConnectionError(error: unknown) {
   const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase()
   const code = typeof error === "object" && error && "code" in error
     ? String(error.code).toUpperCase()
@@ -99,6 +99,7 @@ function isRetryableConnectionError(error: unknown) {
     "connection closed unexpectedly",
     "server closed the connection unexpectedly",
     "timeout expired",
+    "timeout exceeded when trying to connect",
   ].some((fragment) => message.includes(fragment))
 }
 
