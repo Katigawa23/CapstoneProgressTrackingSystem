@@ -11,6 +11,35 @@ vm.runInNewContext(ts.transpileModule(source, {
 }).outputText, sandbox)
 const { readSurveyDefinition, nextSurveySection, validateSurveyResponse, surveyCsv } = sandbox.exports
 
+test('respondent settings validate custom fields and include their answers in CSV', () => {
+  const { isStiSurveyRespondent, validateRespondentInfo } = sandbox.exports
+  const age = '10000000-0000-4000-8000-000000000001'
+  const school = '10000000-0000-4000-8000-000000000002'
+  const definition = {
+    title: 'Feedback', questions: [{ label: 'Comments', type: 'text' }],
+    settings: { respondentAccess: 'mixed', limitOne: true },
+    respondentFields: [
+      { id: age, label: 'Age', type: 'number', required: true },
+      { id: school, label: 'School', type: 'dropdown', required: false, options: ['STI', 'Other'] },
+    ],
+  }
+  const survey = readSurveyDefinition(definition)
+  assert.ok(survey)
+  assert.equal(survey.settings.collectEmail, true)
+  assert.equal(survey.settings.requireSignIn, false)
+  assert.equal(survey.settings.limitOne, false)
+  assert.equal(readSurveyDefinition({ ...definition, settings: { respondentAccess: 'sti' } }).settings.requireSignIn, true)
+  assert.equal(isStiSurveyRespondent({ id: 'student', email: 'student@ALABANG.STI.EDU.PH' }), true)
+  assert.equal(isStiSurveyRespondent({ id: 'tester-coordinator', email: 'tester@alabang.sti.edu.ph' }), false)
+  assert.equal(isStiSurveyRespondent({ id: 'guest', email: 'student@gmail.com' }), false)
+  assert.ok(validateRespondentInfo(survey.respondentFields, { [age]: '0x10', [school]: 'Unknown' }).errors[age])
+  const { values, errors } = validateRespondentInfo(survey.respondentFields, { [age]: '20', [school]: 'Other', extra: 'ignore' })
+  assert.equal(Object.keys(errors).length, 0)
+  assert.equal(values.extra, undefined)
+  assert.match(surveyCsv(survey, [{ submittedAt: '2026-11-30', email: 'guest@example.com',
+    answers: ['Good'], respondentInfo: values }]), /"Email","Age","School","Comments"\r\n.*"guest@example.com","20","Other","Good"/)
+})
+
 const tallySource = fs.readFileSync(new URL('../lib/survey-tallies.ts', import.meta.url), 'utf8')
 const tallySandbox = { exports: {}, require: () => sandbox.exports }
 vm.runInNewContext(ts.transpileModule(tallySource, {

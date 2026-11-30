@@ -4,17 +4,17 @@ import { buildSurveyTallies, surveyTallyCsvRows, type AnswerFrequency, type File
 import { getDb } from "@/lib/server-db"
 import { ensureResearchProgressSchema, latestResearchProgressQuery } from "@/lib/server-research-progress"
 import {
-  defaultSurveySettings, isSurveyEmail, isSurveyId, readSurveyDefinition, surveyCsv, encodeSurveyCsvRows, validateSurveyResponse,
+  defaultSurveySettings, isStiSurveyRespondent, isSurveyEmail, isSurveyId, readSurveyDefinition, surveyCsv, encodeSurveyCsvRows, validateRespondentInfo, validateSurveyResponse,
   type SurveyAnswer, type SurveyDefinition,
 } from "@/lib/task-survey"
 
 type SurveyRow = Pick<SurveyDefinition, "title" | "purpose" | "questions"> & {
-  configuration: Pick<SurveyDefinition, "settings" | "sections">
+  configuration: Pick<SurveyDefinition, "settings" | "sections" | "respondentFields">
   token: string; published: boolean; closed: boolean
 }
-type SurveyResponse = { id: string; answers: SurveyAnswer[]; submittedAt: string; email: string | null }
+type SurveyResponse = { id: string; answers: SurveyAnswer[]; submittedAt: string; email: string | null; respondentInfo: Record<string, string> }
 const fields = "s.token, s.title, s.purpose, s.questions, s.configuration, (s.published_at is not null) as published, (s.closed_at is not null) as closed"
-const responseFields = 'submission_id as id, answers, submitted_at as "submittedAt", email'
+const responseFields = 'submission_id as id, answers, submitted_at as "submittedAt", email, respondent_info as "respondentInfo"'
 
 function definition(row: SurveyRow, draft = false) {
   return readSurveyDefinition({ title: row.title, purpose: row.purpose, questions: row.questions, ...row.configuration }, draft)
@@ -123,7 +123,7 @@ export async function saveTaskSurvey(taskId: string, token: string, userId: stri
       published_by=excluded.published_by,published_at=excluded.published_at,configuration=excluded.configuration
     where task_surveys.task_id=excluded.task_id and task_surveys.published_at is null
   `, [taskId, survey.title, survey.purpose, JSON.stringify(survey.questions), userId, publish,
-    JSON.stringify({ sections: survey.sections, settings: survey.settings }), token])
+    JSON.stringify({ sections: survey.sections, settings: survey.settings, respondentFields: survey.respondentFields }), token])
   return Boolean(rowCount)
 }
 
@@ -158,7 +158,7 @@ function safeFileContent(type: string, bytes: Buffer) {
 }
 
 export async function submitPublicSurvey(token: string, submissionId: string, input: unknown, files: Map<number, File[]>,
-  respondent?: { id: string; email: string } | null, inputEmail?: unknown) {
+  respondent?: { id: string; email: string } | null, inputEmail?: unknown, respondentMode?: unknown, respondentInfo?: unknown) {
   await ensureResearchProgressSchema()
   const client = await getDb().connect()
   let committed = false
@@ -173,8 +173,14 @@ export async function submitPublicSurvey(token: string, submissionId: string, in
     const survey = row && definition(row)
     if (!survey) return { status: "closed" as const }
     const settings = survey.settings ?? defaultSurveySettings
-    if (settings.requireSignIn && !respondent) return { status: "signIn" as const }
-    const account = settings.limitOne ? respondent?.id ?? null : null
+    const access = settings.respondentAccess
+    const session = access
+      ? access === "mixed" && respondentMode === "email" ? null : isStiSurveyRespondent(respondent) ? respondent : null
+      : respondent
+    if ((settings.requireSignIn || (access === "mixed" && respondentMode !== "email")) && !session) {
+      return { status: "signIn" as const }
+    }
+    const account = settings.limitOne ? session?.id ?? null : null
     const {rows:[duplicate]} = await client.query<{ respondent_user_id: string | null }>(
       "select respondent_user_id from task_survey_responses where survey_token=$1 and submission_id=$2", [token, submissionId]
     )
@@ -189,10 +195,11 @@ export async function submitPublicSurvey(token: string, submissionId: string, in
     )
     if (!row.accepting || !count || received.count >= count.target) return { status: "closed" as const }
     const providedEmail = typeof inputEmail === "string" ? inputEmail.trim() : ""
-    const email = settings.collectEmail ? respondent?.email ?? providedEmail : null
+    const email = settings.collectEmail ? session?.email ?? providedEmail : null
     const validated = validateSurveyResponse(survey, input, files)
-    if (!validated || Object.keys(validated.errors).length || (settings.collectEmail && !isSurveyEmail(email))) {
-      return { status: "invalid" as const, errors: validated?.errors, emailError: settings.collectEmail && !isSurveyEmail(email) }
+    const info = validateRespondentInfo(survey.respondentFields ?? [], respondentInfo)
+    if (!validated || Object.keys(validated.errors).length || Object.keys(info.errors).length || (settings.collectEmail && !isSurveyEmail(email))) {
+      return { status: "invalid" as const, errors: validated?.errors, infoErrors: info.errors, emailError: settings.collectEmail && !isSurveyEmail(email) }
     }
     const attachments: { index: number; name: string; type: string; bytes: Buffer }[] = []
     for (const [index, entries] of files) {
@@ -206,8 +213,8 @@ export async function submitPublicSurvey(token: string, submissionId: string, in
       validated.answers[index] = entries.map((_, position) => attachments[attachments.length - entries.length + position].name)
     }
     await client.query(
-      "insert into task_survey_responses (task_id,submission_id,answers,email,respondent_user_id,survey_token) values ($1,$2,$3::jsonb,$4,$5,$6)",
-      [row.task_id, submissionId, JSON.stringify(validated.answers), email, account, token],
+      "insert into task_survey_responses (task_id,submission_id,answers,email,respondent_user_id,survey_token,respondent_info) values ($1,$2,$3::jsonb,$4,$5,$6,$7::jsonb)",
+      [row.task_id, submissionId, JSON.stringify(validated.answers), email, account, token, JSON.stringify(info.values)],
     )
     for (const file of attachments) {
       await client.query(

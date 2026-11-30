@@ -43,6 +43,7 @@ import { Separator } from "@/components/ui/separator"
 import { CreateProjectDialog } from "@/components/projects/create-project-dialog"
 import { ProjectPickerContent } from "@/components/projects/project-picker-content"
 import { ProjectSwitcher } from "@/components/projects/project-switcher"
+import { isWorkspaceTab, WorkspaceTabsContext } from "@/components/projects/workspace-tabs"
 import { getDashboardProjectCollections, type DashboardProject } from "@/lib/projects"
 import { useDashboardProjects } from "@/hooks/use-dashboard-projects"
 import { canAccessPath, type UserRole } from "@/lib/rbac"
@@ -79,6 +80,7 @@ const groupItems: NavItem[] = [
 ]
 
 function NavList({ items }: { items: NavItem[] }) {
+  const workspace = React.useContext(WorkspaceTabsContext)
   const pathname = usePathname()
 
   return (
@@ -160,6 +162,8 @@ function NavList({ items }: { items: NavItem[] }) {
               >
                 <Link
                   href={item.href}
+                  prefetch={isWorkspaceTab(item.href) ? false : undefined}
+                  onNavigate={(event) => { if (workspace?.navigate(item.href)) event.preventDefault() }}
                   className="flex items-center gap-2"
                   target={item.external ? "_blank" : undefined}
                   rel={item.external ? "noreferrer noopener" : undefined}
@@ -272,7 +276,8 @@ export function AppSidebar({
   )
   const visibleProjectItems = filterItemsByRole(projectItems, role).filter(
     (item) => !coordinatorMode || item.href !== "/dashboard/backlog"
-  )
+  ).map((item) => coordinatorMode && item.href === "/dashboard/board"
+    ? { ...item, href: "/coordinator/board" } : item)
   const visibleDocumentationItems = filterItemsByRole(documentationItems, role).filter(
     (item) => !coordinatorMode || item.href !== "/dashboard/archive"
   )
@@ -368,7 +373,7 @@ export function AppSidebar({
               }}
               onSelectProject={(projectId) => {
                 selectProject(projectId)
-                router.push(coordinatorMode ? "/coordinator/board" : "/dashboard/board")
+                router.push((coordinatorMode ? "/coordinator/board" : "/dashboard/board") + "?projectId=" + encodeURIComponent(projectId))
               }}
               projects={projects}
               team={team}
@@ -383,7 +388,7 @@ export function AppSidebar({
                 collections={projectCollections}
                 onSelectProject={(projectId) => {
                   selectProject(projectId)
-                  router.push(coordinatorMode ? "/coordinator/board" : "/dashboard/board")
+                  router.push((coordinatorMode ? "/coordinator/board" : "/dashboard/board") + "?projectId=" + encodeURIComponent(projectId))
                 }}
                 projects={projects}
                 team={isProjectPickerPage ? null : team}

@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PublicSurveyForm } from "@/app/survey/[token]/survey-form"
 import {
   defaultSections, defaultSurveySettings, displaySurveyAnswer, questionTypes,
-  readSurveyDefinition, type SurveyAnswer, type SurveyDefinition, type SurveySection, type SurveySettings,
+  readSurveyDefinition, respondentFieldTypes, type RespondentField, type SurveyAnswer, type SurveyDefinition, type SurveySection, type SurveySettings,
 } from "@/lib/task-survey"
 import type { SurveyTally } from "@/lib/survey-tallies"
 import { SurveyOverallChart, SurveyResponseChart } from "./survey-response-charts"
@@ -18,7 +18,7 @@ import { moveSurveyItem, SurveyQuestionEditor } from "./survey-question-editor"
 type SurveyRecord = SurveyDefinition & { published: boolean; closed: boolean; token: string }
 type SurveyState = {
   survey: SurveyRecord | null
-  responses: { id: string; answers: SurveyAnswer[]; submittedAt: string; email: string | null;
+  responses: { id: string; answers: SurveyAnswer[]; submittedAt: string; email: string | null; respondentInfo?: Record<string, string>;
     files: { id: string; questionIndex: number; name: string }[] }[]
   responseCount: number
   summary: SurveyTally[]
@@ -27,8 +27,50 @@ type SurveyState = {
 function newSurvey(): SurveyDefinition {
   return {
     title: "", purpose: "", questions: [{ label: "", type: "text", required: true, section: defaultSections[0].id }],
-    sections: defaultSections, settings: defaultSurveySettings,
+    sections: defaultSections, settings: { ...defaultSurveySettings, respondentAccess: "mixed", collectEmail: true },
   }
+}
+
+function RespondentInformationEditor({ fields, onChange }: {
+  fields: RespondentField[]; onChange: (fields: RespondentField[]) => void
+}) {
+  return (
+    <section className="space-y-3 rounded-lg border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold">Respondent Information</h4>
+        <Button type="button" size="sm" variant="outline" disabled={fields.length >= 20}
+          onClick={() => onChange([...fields, { id: crypto.randomUUID(), label: "", type: "text", required: false }])}>Add field</Button>
+      </div>
+      {fields.map((field, index) => {
+        const update = (change: Partial<RespondentField>) => onChange(fields.map((item) => item.id === field.id ? { ...item, ...change } : item))
+        return <div key={field.id} className="space-y-2 rounded-lg border p-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm">Field name
+              <Input value={field.label} maxLength={120} placeholder="e.g. School" onChange={(event) => update({ label: event.target.value })} />
+            </label>
+            <label className="grid gap-1 text-sm">Field type
+              <select className="h-9 rounded-md border border-input bg-background px-2" value={field.type}
+                onChange={(event) => update({ type: event.target.value as RespondentField["type"] })}>
+                {Object.entries(respondentFieldTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+          {(field.type === "choice" || field.type === "dropdown") && <label className="grid gap-1 text-sm">Options (one per line)
+            <Textarea value={field.options?.join("\n") ?? ""} rows={3} maxLength={3200}
+              onChange={(event) => update({ options: event.target.value.split("\n") })} />
+          </label>}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="mr-auto flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={field.required} onChange={(event) => update({ required: event.target.checked })} />Required
+            </label>
+            <Button type="button" size="sm" variant="ghost" disabled={index === 0} onClick={() => onChange(moveSurveyItem(fields, index, index - 1))}>Move up</Button>
+            <Button type="button" size="sm" variant="ghost" disabled={index === fields.length - 1} onClick={() => onChange(moveSurveyItem(fields, index, index + 1))}>Move down</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => onChange(fields.filter(({ id }) => id !== field.id))}>Remove</Button>
+          </div>
+        </div>
+      })}
+    </section>
+  )
 }
 
 export function TaskSurveyPanel({ taskId, surveyToken, canManage }: {
@@ -63,7 +105,14 @@ export function TaskSurveyPanel({ taskId, surveyToken, canManage }: {
         setData(result)
         if (canManage && !result.survey?.published && !initialized.current) {
           initialized.current = true
-          const current = result.survey ?? newSurvey()
+          const current = result.survey ? {
+            ...result.survey,
+            settings: {
+              ...defaultSurveySettings, ...result.survey.settings,
+              respondentAccess: result.survey.settings?.respondentAccess ??
+                (result.survey.settings?.requireSignIn ? "sti" as const : "mixed" as const),
+            },
+          } : newSurvey()
           saved.current = JSON.stringify(current)
           setDraft(current)
           setSaveStatus(result.survey ? "Draft saved" : "")
@@ -155,7 +204,7 @@ export function TaskSurveyPanel({ taskId, surveyToken, canManage }: {
     if (saving) return
     const definition = action === "publish" ? readSurveyDefinition(draft) : action === "draft" ? readSurveyDefinition(draft, true) : undefined
     if ((action === "draft" || action === "publish") && !definition) {
-      setError("Check the survey title, question settings, and section media.")
+      setError("Check the survey title, respondent fields, question settings, and section media.")
       return
     }
     setSaving(true)
@@ -264,6 +313,8 @@ export function TaskSurveyPanel({ taskId, surveyToken, canManage }: {
             <label className="grid gap-1 text-sm">Survey description
               <Textarea value={shown.purpose} maxLength={2000} onChange={(event) => setDraft({ ...shown, purpose: event.target.value })} />
             </label>
+            <RespondentInformationEditor fields={shown.respondentFields ?? []}
+              onChange={(respondentFields) => setDraft({ ...shown, respondentFields })} />
             {sections.map((section, sectionIndex) => <section key={section.id} aria-label={"Section " + (sectionIndex + 1)} className="min-w-0 space-y-2 rounded-lg border p-2.5 sm:p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h5 className="text-sm font-semibold">Section {sectionIndex + 1}</h5>
@@ -336,7 +387,13 @@ export function TaskSurveyPanel({ taskId, surveyToken, canManage }: {
             <summary className="cursor-pointer"><time dateTime={response.submittedAt}>{new Date(response.submittedAt).toLocaleString()}</time>
               {response.email ? <span className="ml-2 break-all">{response.email}</span> : null}
             </summary>
-            <dl className="mt-2 space-y-2">{survey?.questions.map((question, index) => (
+            <dl className="mt-2 space-y-2">
+              {survey?.respondentFields?.map(({ id, label }) => (
+                <div key={id}><dt className="font-medium">{label}</dt>
+                  <dd className="[overflow-wrap:anywhere]">{response.respondentInfo?.[id] || "—"}</dd>
+                </div>
+              ))}
+              {survey?.questions.map((question, index) => (
               <div key={index}><dt className="font-medium">{question.label}</dt>
                 <dd className="whitespace-pre-wrap break-words">{question.type === "file" ? (
                   response.files.filter((file) => file.questionIndex === index).map((file) =>
@@ -349,18 +406,30 @@ export function TaskSurveyPanel({ taskId, surveyToken, canManage }: {
         <TabsContent value="settings" className="space-y-2">
           <fieldset disabled={!canEdit || saving} className="space-y-3 rounded-lg border p-3">
             <legend className="px-1 text-sm font-semibold">Response settings</legend>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.collectEmail} onChange={(event) => updateSettings({ collectEmail: event.target.checked })} />Collect email addresses</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.requireSignIn}
-              onChange={(event) => updateSettings({ requireSignIn: event.target.checked, limitOne: event.target.checked && settings.limitOne })} />Require Trachsphere sign-in</label>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.limitOne} disabled={!settings.requireSignIn}
-              onChange={(event) => updateSettings({ limitOne: event.target.checked })} />Limit to one response per signed-in user</label>
+            {settings.respondentAccess ? (
+              <label className="grid gap-1 text-sm">Respondent access
+                <select className="h-9 rounded-md border border-input bg-background px-2" value={settings.respondentAccess}
+                  onChange={(event) => {
+                    const sti = event.target.value === "sti"
+                    updateSettings({ respondentAccess: sti ? "sti" : "mixed", collectEmail: true, requireSignIn: sti, limitOne: sti && settings.limitOne })
+                  }}>
+                  <option value="sti">STI Alabang Only</option>
+                  <option value="mixed">STI and External Respondents</option>
+                </select>
+              </label>
+            ) : <p className="text-sm text-muted-foreground">
+              {settings.requireSignIn ? "Sign-in required" : "Open to the public"}{settings.collectEmail ? " · Collects email addresses" : ""}
+            </p>}
+            {(settings.respondentAccess === "sti" || (!settings.respondentAccess && settings.requireSignIn)) &&
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.limitOne}
+                onChange={(event) => updateSettings({ limitOne: event.target.checked })} />Limit to one response per signed-in user</label>}
             <label className="grid gap-1 text-sm">Confirmation message
               <Textarea value={settings.confirmation} maxLength={1000} onChange={(event) => updateSettings({ confirmation: event.target.value })} />
             </label>
           </fieldset>
         </TabsContent>
         <TabsContent value="overall">
-          <SurveyOverallChart responseCount={data.responseCount} questions={shown.questions} tallies={data.summary} />
+          <SurveyOverallChart title={shown.title} responseCount={data.responseCount} questions={shown.questions} tallies={data.summary} />
         </TabsContent>
       </Tabs>
     )}

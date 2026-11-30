@@ -1,11 +1,15 @@
 "use client"
 
+import { subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
+
+import { WorkspaceTab } from "@/components/projects/workspace-tabs"
+
 import Link from "next/link"
 import * as React from "react"
 import { BookOpen, CalendarDays, CheckCircle2, ChevronRight, FolderCheck, UserRound } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { getSelectedDashboardProjectId, PROJECT_CHANGE_EVENT } from "@/lib/projects"
+import { getSelectedDashboardProjectId } from "@/lib/projects"
 
 type CompletedTask = { id: string; title: string; chapter: number; assignee: string; completedAt: string }
 const chapters = [
@@ -19,6 +23,10 @@ const tasksPerPage = 5
 const formatDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? "Unknown date" : date.toLocaleString("en-PH", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) }
 
 export default function MilestonesPage() {
+  return <WorkspaceTab path="/dashboard/milestones"><MilestonesPageContent /></WorkspaceTab>
+}
+
+function MilestonesPageContent() {
   const [selectedChapter, setSelectedChapter] = React.useState(1)
   const [loadedProjectId, setLoadedProjectId] = React.useState("")
   const [page, setPage] = React.useState(1)
@@ -28,27 +36,29 @@ export default function MilestonesPage() {
 
   React.useEffect(() => {
     let cancelled = false
-    async function loadMilestones() {
-      setPage(1)
-      setLoadedProjectId("")
+    let requestSequence = 0
+    async function loadMilestones(background = false) {
+      const request = ++requestSequence
+      if (!background) { setPage(1); setLoadedProjectId("") }
       const projectId = getSelectedDashboardProjectId()
       if (!projectId) { setCompletedTasks([]); setLoading(false); return }
-      setLoading(true); setError("")
+      if (!background) setLoading(true)
+      setError("")
       try {
         const response = await fetch(`/api/milestones?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" })
         const data = await response.json() as { tasks?: CompletedTask[]; error?: string }
         if (!response.ok) throw new Error(data.error ?? "Failed to load milestones")
-        if (!cancelled && projectId === getSelectedDashboardProjectId()) {
+        if (!cancelled && request === requestSequence && projectId === getSelectedDashboardProjectId()) {
           setCompletedTasks(data.tasks ?? [])
           setLoadedProjectId(projectId)
         }
       } catch (loadError) {
-        if (!cancelled) setError(loadError instanceof Error ? loadError.message : "Failed to load milestones")
-      } finally { if (!cancelled) setLoading(false) }
+        if (!cancelled && request === requestSequence) setError(loadError instanceof Error ? loadError.message : "Failed to load milestones")
+      } finally { if (!cancelled && request === requestSequence) setLoading(false) }
     }
     void loadMilestones()
-    window.addEventListener(PROJECT_CHANGE_EVENT, loadMilestones)
-    return () => { cancelled = true; window.removeEventListener(PROJECT_CHANGE_EVENT, loadMilestones) }
+    const unsubscribe = subscribeWorkspaceTasks(getSelectedDashboardProjectId(), () => void loadMilestones(true))
+    return () => { cancelled = true; unsubscribe() }
   }, [])
 
   const selected = chapters[selectedChapter - 1]

@@ -49,12 +49,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       return NextResponse.json({ error: "A valid response and consent are required." }, { status: 400 })
     }
     const user = await readAuthenticatedUser(true)
-    const result = await submitPublicSurvey(token, input.body.submissionId, input.body.answers, input.files, user, input.body.email)
+    const result = await submitPublicSurvey(token, input.body.submissionId, input.body.answers, input.files,
+      user, input.body.email, input.body.respondentMode, input.body.respondentInfo)
     if (result.status === "closed") return NextResponse.json({ error: "This survey is closed." }, { status: 409 })
     if (result.status === "duplicate") return NextResponse.json({ error: "You have already submitted this survey." }, { status: 409 })
     if (result.status === "signIn") return NextResponse.json({ error: "Sign in before submitting." }, { status: 401 })
     if (result.status === "invalid") return NextResponse.json({
-      error: "Check the answers marked below.", errors: result.errors, emailError: result.emailError,
+      error: "Check the answers marked below.", errors: result.errors, emailError: result.emailError, infoErrors: result.infoErrors,
     }, { status: 400 })
     return NextResponse.json({ saved: true, confirmation: result.confirmation }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {

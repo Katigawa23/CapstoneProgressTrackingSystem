@@ -1,6 +1,9 @@
 "use client"
 
 import { useState, type PointerEvent } from "react"
+import { Download } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { downloadSurveyResults } from "@/lib/download-survey-results"
 import { combineSurveyResults, combineSurveySelections, formatPercentage, type SurveyTally, type TallyRow } from "@/lib/survey-tallies"
 import type { SurveyQuestion } from "@/lib/task-survey"
 
@@ -10,16 +13,38 @@ const color = (index: number) => colors[index % colors.length]
 const selectionColors = ["#16a34a", "#2563eb", "#ea580c", "#9333ea", "#db2777", "#0d9488", "#ca8a04", "#dc2626"]
 const selectionColor = (index: number) => selectionColors[index] ?? `hsl(${(index * 137.508) % 360} 65% 44%)`
 
-export function SurveyOverallChart({ responseCount, questions, tallies }: {
-  responseCount: number; questions: SurveyQuestion[]; tallies: SurveyTally[]
+export function SurveyOverallChart({ title, responseCount, questions, tallies }: {
+  title: string; responseCount: number; questions: SurveyQuestion[]; tallies: SurveyTally[]
 }) {
+  const [downloading, setDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState("")
   const selections = combineSurveySelections(questions, tallies)
   const groups = combineSurveyResults(questions, tallies)
+  const distributions = selections.rows.length || !groups.length
+    ? [{ title: "Combined answer selections", unit: "selections", ...selections }, ...groups]
+    : groups
+
+  async function download() {
+    setDownloading(true)
+    setDownloadError("")
+    try {
+      await downloadSurveyResults(title, responseCount, distributions, selectionColor)
+    } catch {
+      setDownloadError("Could not download the results image. Try again.")
+    } finally {
+      setDownloading(false)
+    }
+  }
+
   return <div className="space-y-4">
-    <h5 className="text-sm font-semibold">{responseCount} total submissions</h5>
-    {selections.rows.length || !groups.length ? <OverallDistribution
-      title="Combined answer selections" unit="selections" {...selections} /> : null}
-    {groups.map((group) => <OverallDistribution key={group.title} {...group} />)}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h5 className="text-sm font-semibold">{responseCount} total submissions</h5>
+      <Button type="button" variant="outline" size="sm" disabled={!responseCount || downloading} onClick={() => void download()}>
+        <Download aria-hidden="true" /> {downloading ? "Preparing image…" : "Download PNG"}
+      </Button>
+    </div>
+    {downloadError && <p role="alert" className="text-sm text-destructive">{downloadError}</p>}
+    {distributions.map((group) => <OverallDistribution key={group.title} {...group} />)}
   </div>
 }
 

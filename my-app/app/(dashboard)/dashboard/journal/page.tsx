@@ -1,3 +1,4 @@
+import { WorkspaceTab } from "@/components/projects/workspace-tabs"
 import { cookies } from "next/headers"
 
 import { getUserScopedProjectCookieKey, PROJECT_COOKIE_KEY } from "@/lib/projects"
@@ -33,21 +34,23 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   const isCapstone = isCapstoneProject(selectedProject.projectType)
   const schedule = isCapstone ? (await listCapstoneSchedules([selectedProject.id])).get(selectedProject.id) ?? null : null
   return (
-    <WeeklyJournalView
-      key={selectedProject.id}
-      groupCreatedAt={selectedProject.createdAt}
-      projectName={selectedProject.name}
-      researchApproach={selectedProject.researchApproach}
-      initialNow={new Date().toISOString()}
-      canApprove={user.id === "tester-coordinator"}
-      isPrivacyRestricted={user.id === "tester-admin"}
-      projectId={selectedProject.id}
-      initialWeek={Number(params.week) || undefined}
-      canSendFeedback={await canSendJournalFeedback(selectedProject.id, user)}
-      isCapstone={isCapstone}
-      initialSchedule={schedule}
-      members={selectedProject.members ?? []}
-      advisers={selectedProject.advisers ?? []}
-    />
+    <WorkspaceTab path="/dashboard/journal" projectId={selectedProject?.id ?? null}>
+      <WeeklyJournalView
+        key={selectedProject.id}
+        groupCreatedAt={selectedProject.createdAt}
+        projectName={selectedProject.name}
+        researchApproach={selectedProject.researchApproach}
+        initialNow={new Date().toISOString()}
+        canApprove={user.id === "tester-coordinator"}
+        isPrivacyRestricted={user.id === "tester-admin"}
+        projectId={selectedProject.id}
+        initialWeek={Number(params.week) || undefined}
+        canSendFeedback={await canSendJournalFeedback(selectedProject.id, user)}
+        isCapstone={isCapstone}
+        initialSchedule={schedule}
+        members={selectedProject.members ?? []}
+        advisers={selectedProject.advisers ?? []}
+      />
+    </WorkspaceTab>
   )
 }

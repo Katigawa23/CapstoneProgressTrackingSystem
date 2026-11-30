@@ -18,6 +18,7 @@ export type CreateSubtaskInput = {
 
 export type DashboardBoardProps = {
   todos: TodoItem[]
+  visibleTodos?: TodoItem[]
   supportsResearchTracking?: boolean
   openTodoId?: string | null
   onTaskDialogClose?: () => void

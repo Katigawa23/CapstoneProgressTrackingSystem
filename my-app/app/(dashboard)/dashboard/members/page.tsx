@@ -1,5 +1,9 @@
 "use client"
 
+import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
+
+import { WorkspaceTab } from "@/components/projects/workspace-tabs"
+
 import * as React from "react"
 import {
   Loader2,
@@ -52,6 +56,11 @@ type RegisteredUserOption = {
 }
 
 export default function MembersPage() {
+  return <WorkspaceTab path="/dashboard/members"><MembersPageContent /></WorkspaceTab>
+}
+
+function MembersPageContent() {
+  const tabActive = React.useContext(WorkspaceTabActive)
   const [projectId, setProjectId] = React.useState<string | null>(null)
   const [currentUserId, setCurrentUserId] = React.useState("")
   const [currentUserRole, setCurrentUserRole] = React.useState("")
@@ -515,7 +524,7 @@ export default function MembersPage() {
       </div>
 
       <AlertDialog
-        open={pendingAddMember !== null}
+        open={tabActive && (pendingAddMember !== null)}
         onOpenChange={(open) => {
           if (!open) setPendingAddMember(null)
         }}
@@ -566,7 +575,7 @@ export default function MembersPage() {
       </AlertDialog>
 
       <AlertDialog
-        open={pendingRemoveMember !== null}
+        open={tabActive && (pendingRemoveMember !== null)}
         onOpenChange={(open) => {
           if (!open) {
             setPendingRemoveMember(null)
