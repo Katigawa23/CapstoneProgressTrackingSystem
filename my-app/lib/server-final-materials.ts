@@ -29,6 +29,9 @@ async function ensureSchema() {
       check (status is null or (pdf is not null and revision is not null)),
       check (status is null or type <> 'Capstone' or system_url is not null)
     );
+    alter table project_final_materials
+      add column if not exists keywords text[] not null default '{}',
+      add column if not exists abstract text;
     alter table project_final_materials enable row level security;
     create index if not exists project_final_materials_published on project_final_materials (title) where status='published';
   `).catch((error) => {
@@ -49,7 +52,7 @@ const coordinatorScope = `(lower(p.program) = any($2::text[])
 
 const fields = `p.id, p.project_name as title, m.type,
   extract(year from p.completed_at at time zone 'Asia/Manila')::integer as year,
-  m.members, m.advisers, m.status, m.system_url as "systemUrl"`
+  m.members, m.advisers, m.status, m.keywords, m.abstract, m.system_url as "systemUrl"`
 
 export async function listFinalProjects(actor: Actor, view: "published" | "own" | "review") {
   await ensureSchema()
@@ -132,10 +135,16 @@ export async function submitFinalMaterials(id: string, actor: Actor, form: FormD
   if (group.type === "Capstone" && (!systemUrl || systemUrl.length > 2048)) {
     throw new FinalMaterialsError("Enter a valid deployed system URL beginning with https:// or http://.")
   }
+  const abstract = String(form.get("abstract") ?? "").trim()
+  const rawKeywords = String(form.get("keywords") ?? "").trim()
+  if (abstract.length > 3000 || rawKeywords.length > 300) {
+    throw new FinalMaterialsError("Use up to 3,000 characters for the abstract and 300 for keywords.")
+  }
+  const keywords = [...new Set(rawKeywords.split(",").map((keyword) => keyword.trim()).filter(Boolean))]
   const { rowCount } = await getDb().query(`
-    update project_final_materials set pdf=$3,system_url=$4,revision=$5,status='pending',remarks=null,reviewed_by=null
+    update project_final_materials set pdf=$3,system_url=$4,revision=$5,abstract=$6,keywords=$7,status='pending',remarks=null,reviewed_by=null
     where project_id=$1 and $2=any(student_ids) and (status is null or status='returned')
-  `, [id, actor.id, pdf, systemUrl, randomUUID()])
+  `, [id, actor.id, pdf, systemUrl, randomUUID(), abstract || null, keywords])
   if (!rowCount) throw new FinalMaterialsError("This submission is already under review or published.", 409)
 }
 
