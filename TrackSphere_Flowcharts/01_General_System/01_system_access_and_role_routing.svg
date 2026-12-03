@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 595.2755905511812 841.8897637795277" role="img"><rect width="100%" height="100%" fill="white"/>
+<text x="38" y="39" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="start">TRACKSPHERE  /  GENERAL SYSTEM</text>
+<text x="38" y="70" font-family="Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">Figure 01. System access and role routing</text>
+<polyline points="38,83 557.2755905511812,83" fill="none" stroke="black" stroke-width=".9"/>
+<text x="38" y="770" font-family="Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">Trace the entry point, access gates, dashboard routing and eventual session termination.</text>
+<text x="38" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">TrackSphere system documentation</text>
+<text x="541" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">01</text>
+<ellipse cx="216.0" cy="126.0" rx="137.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="129.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Start</text>
+<polygon points="92,176.16666666666669 353,176.16666666666669 340,215.16666666666669 79,215.16666666666669" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="198.89666666666668" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Open TrackSphere or an authorized deep link</text>
+<polyline points="216.0,145.5 216.0,176.16666666666669" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,169.86353695019795 216.0,176.16666666666669 219.04475873877863,169.86353695019795" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="79,245.83333333333334 353,245.83333333333334 353,284.83333333333337 79,284.83333333333337" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="268.5633333333334" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Authenticate with Microsoft 365 (Fig. 02)</text>
+<polyline points="216.0,215.16666666666669 216.0,245.83333333333334" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,239.5302036168646 216.0,245.83333333333334 219.04475873877863,239.5302036168646" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="216.0,307.0 353,335.0 216.0,363.0 79,335.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="338.06" font-family="Arial,sans-serif" font-size="9" font-weight="400" text-anchor="middle">Account and session eligible?</text>
+<polygon points="401,311.0 555,311.0 555,359.0 401,359.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="478.0" y="332.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Show sign-in or verification</text>
+<text x="478.0" y="343.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">screen</text>
+<polyline points="353,335.0 401,335.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="394.69687028353127,338.0447587387786 401,335.0 394.69687028353127,331.9552412612214" fill="none" stroke="black" stroke-width=".9"/>
+<text x="377.0" y="330.0" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">No</text>
+<polyline points="216.0,284.83333333333337 216.0,307.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,300.69687028353127 216.0,307.0 219.04475873877863,300.69687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="79,385.1666666666667 353,385.1666666666667 353,424.1666666666667 79,424.1666666666667" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="407.8966666666667" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Resolve role and program assignment</text>
+<polyline points="216.0,363.0 216.0,385.1666666666667" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,378.86353695019795 216.0,385.1666666666667 219.04475873877863,378.86353695019795" fill="none" stroke="black" stroke-width=".9"/>
+<text x="223.0" y="377.08333333333337" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">Yes</text>
+<polygon points="79,454.83333333333337 353,454.83333333333337 353,493.83333333333337 79,493.83333333333337" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="472.0633333333334" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Super Admin / Coordinator / Adviser / Student</text>
+<text x="216.0" y="483.0633333333334" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">dashboard</text>
+<polyline points="216.0,424.1666666666667 216.0,454.83333333333337" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,448.53020361686464 216.0,454.83333333333337 219.04475873877863,448.53020361686464" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="216.0,516.0 353,544.0 216.0,572.0 79,544.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="547.06" font-family="Arial,sans-serif" font-size="9" font-weight="400" text-anchor="middle">Selected module and record authorized?</text>
+<polygon points="401,520.0 555,520.0 555,568.0 401,568.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="478.0" y="547.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Deny or redirect</text>
+<polyline points="353,544.0 401,544.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="394.69687028353127,547.0447587387786 401,544.0 394.69687028353127,540.9552412612214" fill="none" stroke="black" stroke-width=".9"/>
+<text x="377.0" y="539.0" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">No</text>
+<polyline points="216.0,493.83333333333337 216.0,516.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,509.69687028353127 216.0,516.0 219.04475873877863,509.69687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="216.0" cy="600.6666666666667" rx="137.0" ry="6.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="79,600.6666666666667 79,626.1666666666667" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="353,600.6666666666667 353,626.1666666666667" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="353.0,626.1666666666667 341.5833333333333,627.0803500122071 330.1666666666667,627.9783999823844 318.75,628.8454506932223 307.3333333333333,629.6666666666667 295.9166666666667,630.4279966697278 284.5,631.1164141349726 273.0833333333333,631.7201400487054 261.6666666666667,632.2288444931578 250.25,632.6338233942457 238.83333333333331,632.9281474506902 227.41666666666669,633.1067806962834 216.0,633.1666666666667 204.58333333333334,633.1067806962834 193.16666666666666,632.9281474506902 181.75,632.6338233942457 170.33333333333334,632.2288444931578 158.91666666666666,631.7201400487054 147.5,631.1164141349726 136.08333333333334,630.4279966697278 124.66666666666666,629.6666666666667 113.25,628.8454506932223 101.83333333333334,627.9783999823844 90.41666666666669,627.0803500122071 79.0,626.1666666666667" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="618.8966666666668" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Load scoped records through the server</text>
+<polyline points="216.0,572.0 216.0,594.1666666666667" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,587.863536950198 216.0,594.1666666666667 219.04475873877863,587.863536950198" fill="none" stroke="black" stroke-width=".9"/>
+<text x="223.0" y="586.0833333333334" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">Yes</text>
+<polygon points="79,663.8333333333334 353,663.8333333333334 353,702.8333333333334 79,702.8333333333334" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="686.5633333333334" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Navigate permitted modules; sign out</text>
+<polyline points="216.0,633.1666666666667 216.0,663.8333333333334" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,657.5302036168646 216.0,663.8333333333334 219.04475873877863,657.5302036168646" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="216.0" cy="753.0" rx="137.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="756.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">End</text>
+<polyline points="216.0,702.8333333333334 216.0,733.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,727.1968702835312 216.0,733.5 219.04475873877863,727.1968702835312" fill="none" stroke="black" stroke-width=".9"/>
+</svg>

@@ -33,6 +33,7 @@ import {
   SidebarGroupLabel,
   SidebarGroupContent,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import {
   Collapsible,
@@ -82,6 +83,13 @@ const groupItems: NavItem[] = [
 function NavList({ items }: { items: NavItem[] }) {
   const workspace = React.useContext(WorkspaceTabsContext)
   const pathname = usePathname()
+  const { isMobile, setOpenMobile } = useSidebar()
+  function closeOnSelection(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (isMobile && !event.defaultPrevented && event.button === 0 &&
+        !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      setOpenMobile(false)
+    }
+  }
 
   return (
     <SidebarMenu>
@@ -107,6 +115,7 @@ function NavList({ items }: { items: NavItem[] }) {
                 >
                   <Link
                     href={item.href}
+                    onClick={closeOnSelection}
                     className="flex items-center gap-2"
                     target={item.external ? "_blank" : undefined}
                     rel={item.external ? "noreferrer noopener" : undefined}
@@ -143,7 +152,7 @@ function NavList({ items }: { items: NavItem[] }) {
                             isActive={childActive}
                             className="h-8 rounded-lg px-3 text-sm font-normal text-slate-600 hover:text-[var(--brand-primary-fixed)] data-[active=true]:bg-white data-[active=true]:text-[var(--brand-primary-fixed)] dark:text-slate-300 dark:hover:text-[var(--brand-link)] dark:data-[active=true]:bg-slate-900 dark:data-[active=true]:text-[var(--brand-link)]"
                           >
-                            <Link href={child.href}>
+                            <Link href={child.href} onClick={closeOnSelection}>
                               <span>{child.title}</span>
                             </Link>
                           </SidebarMenuSubButton>
@@ -162,6 +171,7 @@ function NavList({ items }: { items: NavItem[] }) {
               >
                 <Link
                   href={item.href}
+                  onClick={closeOnSelection}
                   prefetch={isWorkspaceTab(item.href) ? false : undefined}
                   onNavigate={(event) => { if (workspace?.navigate(item.href)) event.preventDefault() }}
                   className="flex items-center gap-2"
@@ -221,6 +231,7 @@ export function AppSidebar({
 }) {
   const pathname = usePathname()
   const router = useRouter()
+  const { isMobile, setOpenMobile } = useSidebar()
   const {
     adviserOptions,
     adviserOptionsError,
@@ -372,6 +383,7 @@ export function AppSidebar({
                 setCreateProjectOpen(true)
               }}
               onSelectProject={(projectId) => {
+                if (isMobile) setOpenMobile(false)
                 selectProject(projectId)
                 router.push((coordinatorMode ? "/coordinator/board" : "/dashboard/board") + "?projectId=" + encodeURIComponent(projectId))
               }}
@@ -387,6 +399,7 @@ export function AppSidebar({
               <ProjectPickerContent
                 collections={projectCollections}
                 onSelectProject={(projectId) => {
+                  if (isMobile) setOpenMobile(false)
                   selectProject(projectId)
                   router.push((coordinatorMode ? "/coordinator/board" : "/dashboard/board") + "?projectId=" + encodeURIComponent(projectId))
                 }}

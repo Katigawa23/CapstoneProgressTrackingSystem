@@ -394,7 +394,7 @@ export function BacklogPageClient({
     setChapterNumber(null)
   }
 
-  const handleAddItem = async (researchTarget?: number) => {
+  const handleAddItem = async (setupSurvey = false) => {
     if (!canChangeTaskState || isCreatingTask) return
 
     if (!title.trim() || !startDate || !dueDate || (workflow?.requiresChapter !== false && !chapterNumber)) {
@@ -436,7 +436,7 @@ export function BacklogPageClient({
           assigneeId,
           priority,
           chapterNumber: workflow?.requiresChapter === false ? undefined : chapterNumber,
-          researchTarget,
+          enableSurvey: setupSurvey || undefined,
         }),
       })
 
@@ -451,6 +451,9 @@ export function BacklogPageClient({
       setItems((prev) => [...mapApiItems([data.item], projectCode), ...prev])
       resetForm()
       setOpen(false)
+      if (setupSurvey && currentUser?.role === "student") {
+        router.push("/dashboard/surveys/" + encodeURIComponent(data.item.id) + "?new=1")
+      }
     } catch (error) {
       setCreateTaskError(
         error instanceof Error ? error.message : "Failed to create backlog item"
@@ -1141,7 +1144,7 @@ export function BacklogPageClient({
         priority={priority}
         chapterNumber={chapterNumber}
         requiresChapter={workflow?.requiresChapter}
-        researchApproach={activeProject?.researchApproach}
+        opensSurveyAfterCreate={currentUser?.role === "student"}
         supportsResearchTracking={supportsResearchTracking(activeProject)}
         onTitleChange={(value) => {
           setCreateTaskError(null)

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 595.2755905511812 841.8897637795277" role="img"><rect width="100%" height="100%" fill="white"/>
+<text x="38" y="39" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="start">TRACKSPHERE  /  CROSS ROLE PROCESSES</text>
+<text x="38" y="70" font-family="Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">Figure 50. Weekly Journal generation and pause</text>
+<polyline points="38,83 557.2755905511812,83" fill="none" stroke="black" stroke-width=".9"/>
+<text x="38" y="770" font-family="Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">The system derives week entries from schedule and task activity while retaining review metadata.</text>
+<text x="38" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">TrackSphere system documentation</text>
+<text x="541" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">50</text>
+<ellipse cx="250.0" cy="126.0" rx="107.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="129.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Start</text>
+<polyline points="38,166 557.2755905511812,166" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="192.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">Coordinator</text>
+<polygon points="143,177.5 357,177.5 357,216.5 143,216.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="200.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Set Capstone phase dates when applicable</text>
+<polyline points="250.0,145.5 250.0,177.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,171.19687028353127 250.0,177.5 253.04475873877863,171.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="38,237 557.2755905511812,237" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="263.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">System</text>
+<ellipse cx="250.0" cy="255.0" rx="107.0" ry="6.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="143,255.0 143,280.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="357,255.0 357,280.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="357.0,280.5 348.0833333333333,281.41368334554033 339.1666666666667,282.3117333157176 330.25,283.1787840265556 321.3333333333333,284.0 312.4166666666667,284.76133000306106 303.5,285.4497474683058 294.5833333333333,286.05347338203865 285.6666666666667,286.56217782649105 276.75,286.967156727579 267.8333333333333,287.2614807840235 258.9166666666667,287.44011402961667 250.0,287.5 241.08333333333331,287.44011402961667 232.16666666666669,287.2614807840235 223.25,286.967156727579 214.33333333333334,286.56217782649105 205.41666666666666,286.05347338203865 196.5,285.4497474683058 187.58333333333334,284.76133000306106 178.66666666666666,284.0 169.75,283.1787840265556 160.83333333333334,282.3117333157177 151.91666666666666,281.4136833455404 143.0,280.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="267.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Read group calendar, tasks and activity</text>
+<text x="250.0" y="278.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">events</text>
+<polyline points="250.0,216.5 250.0,248.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,242.19687028353127 250.0,248.5 253.04475873877863,242.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="38,308 557.2755905511812,308" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="326.0" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">System</text>
+<polygon points="250.0,311.0 357,339.0 250.0,367.0 143,339.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="342.06" font-family="Arial,sans-serif" font-size="9" font-weight="400" text-anchor="middle">Is date in active journal schedule?</text>
+<polygon points="401,315.0 555,315.0 555,363.0 401,363.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="478.0" y="336.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Exclude break dates from week</text>
+<text x="478.0" y="347.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">numbering</text>
+<polyline points="357,339.0 401,339.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="394.69687028353127,342.0447587387786 401,339.0 394.69687028353127,335.9552412612214" fill="none" stroke="black" stroke-width=".9"/>
+<text x="379.0" y="334.0" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">No</text>
+<polyline points="250.0,287.5 250.0,311.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,304.69687028353127 250.0,311.0 253.04475873877863,304.69687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="38,379 557.2755905511812,379" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="405.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">System</text>
+<polygon points="143,390.5 357,390.5 357,429.5 143,429.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="407.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Group active weeks and derive objectives</text>
+<text x="250.0" y="418.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">and completed work</text>
+<polyline points="250.0,367.0 250.0,390.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,384.19687028353127 250.0,390.5 253.04475873877863,384.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<text x="257.0" y="381.75" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">Yes</text>
+<polyline points="38,450 557.2755905511812,450" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="476.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">Adviser</text>
+<polygon points="156,461.5 357,461.5 344,500.5 143,500.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="484.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Review and send permitted feedback</text>
+<polyline points="250.0,429.5 250.0,461.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,455.19687028353127 250.0,461.5 253.04475873877863,455.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="38,521 557.2755905511812,521" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="547.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">Student</text>
+<polygon points="143,532.5 357,532.5 357,564.5 357.0,565.5 348.0833333333333,566.7940952255126 339.1666666666667,568.0 330.25,569.0355339059328 321.3333333333333,569.8301270189222 312.4166666666667,570.3296291314454 303.5,570.5 294.5833333333333,570.3296291314454 285.6666666666667,569.8301270189222 276.75,569.0355339059328 267.8333333333333,568.0 258.9166666666667,566.7940952255126 250.0,565.5 241.08333333333331,564.2059047744874 232.16666666666669,563.0 223.25,561.9644660940672 214.33333333333334,561.1698729810778 205.41666666666666,560.6703708685546 196.5,560.5 187.58333333333334,560.6703708685546 178.66666666666666,561.1698729810778 169.75,561.9644660940672 160.83333333333334,563.0 151.91666666666666,564.2059047744874 143.0,565.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="555.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">View journal or download PDF</text>
+<polyline points="250.0,500.5 250.0,532.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,526.1968702835312 250.0,532.5 253.04475873877863,526.1968702835312" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="250.0" cy="623.0" rx="107.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="626.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">End</text>
+<polyline points="250.0,571.5 250.0,603.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,597.1968702835312 250.0,603.5 253.04475873877863,597.1968702835312" fill="none" stroke="black" stroke-width=".9"/>
+</svg>

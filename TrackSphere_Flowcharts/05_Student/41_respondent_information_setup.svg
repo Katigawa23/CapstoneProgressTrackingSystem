@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 595.2755905511812 841.8897637795277" role="img"><rect width="100%" height="100%" fill="white"/>
+<text x="38" y="39" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="start">TRACKSPHERE  /  STUDENT</text>
+<text x="38" y="70" font-family="Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">Figure 41. Respondent information setup</text>
+<polyline points="38,83 557.2755905511812,83" fill="none" stroke="black" stroke-width=".9"/>
+<text x="38" y="770" font-family="Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">Students can configure optional custom fields; the list starts empty and is shown ahead of survey questions.</text>
+<text x="38" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">TrackSphere system documentation</text>
+<text x="541" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">41</text>
+<ellipse cx="216.0" cy="126.0" rx="137.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="129.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Start</text>
+<polygon points="79,177.5 353,177.5 353,216.5 79,216.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="200.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Open Respondent Information in editor</text>
+<polyline points="216.0,145.5 216.0,177.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,171.19687028353127 216.0,177.5 219.04475873877863,171.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="92,248.5 353,248.5 340,287.5 79,287.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="271.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Add, rename, reorder or remove fields</text>
+<polyline points="216.0,216.5 216.0,248.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,242.19687028353127 216.0,248.5 219.04475873877863,242.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="79,319.5 353,319.5 353,358.5 79,358.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="336.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Choose Short Text, Number, Multiple Choice or</text>
+<text x="216.0" y="347.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Dropdown</text>
+<polyline points="216.0,287.5 216.0,319.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,313.19687028353127 216.0,319.5 219.04475873877863,313.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="92,390.5 353,390.5 340,429.5 79,429.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="413.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Set required fields and options</text>
+<polyline points="216.0,358.5 216.0,390.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,384.19687028353127 216.0,390.5 219.04475873877863,384.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="216.0,453.0 353,481.0 216.0,509.0 79,481.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="484.06" font-family="Arial,sans-serif" font-size="9" font-weight="400" text-anchor="middle">Definition valid?</text>
+<polygon points="401,457.0 555,457.0 555,505.0 401,505.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="478.0" y="478.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Prompt to correct field or option</text>
+<text x="478.0" y="489.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">settings</text>
+<polyline points="353,481.0 401,481.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="394.69687028353127,484.0447587387786 401,481.0 394.69687028353127,477.9552412612214" fill="none" stroke="black" stroke-width=".9"/>
+<text x="377.0" y="476.0" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">No</text>
+<polyline points="216.0,429.5 216.0,453.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,446.69687028353127 216.0,453.0 219.04475873877863,446.69687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="92,532.5 353,532.5 340,571.5 79,571.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="555.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Preview respondent information section</text>
+<polyline points="216.0,509.0 216.0,532.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,526.1968702835312 216.0,532.5 219.04475873877863,526.1968702835312" fill="none" stroke="black" stroke-width=".9"/>
+<text x="223.0" y="523.75" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">Yes</text>
+<ellipse cx="216.0" cy="623.0" rx="137.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="626.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">End</text>
+<polyline points="216.0,571.5 216.0,603.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,597.1968702835312 216.0,603.5 219.04475873877863,597.1968702835312" fill="none" stroke="black" stroke-width=".9"/>
+</svg>
