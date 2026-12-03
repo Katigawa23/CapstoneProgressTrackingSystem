@@ -1,0 +1,59 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="Figure 32. Student login and profile verification" id="f32">
+    <mxGraphModel page="1" pageWidth="595" pageHeight="842" grid="0" background="#ffffff">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="2" parent="1" vertex="1" value="TRACKSPHERE  /  STUDENT" style="text;align=left;verticalAlign=top;whiteSpace=wrap;html=0;fontColor=#000000;fontSize=9;fontStyle=1;">
+          <mxGeometry as="geometry" x="38" y="30" width="515" height="16" />
+        </mxCell>
+        <mxCell id="3" parent="1" vertex="1" value="Figure 32. Student login and profile verification" style="text;align=left;verticalAlign=top;whiteSpace=wrap;html=0;fontColor=#000000;fontSize=17;fontStyle=1;">
+          <mxGeometry as="geometry" x="38" y="52" width="515" height="25" />
+        </mxCell>
+        <mxCell id="4" parent="1" vertex="1" value="Microsoft identifies a school account and the student profile workflow establishes eligibility before the protected dashboard." style="text;align=left;verticalAlign=top;whiteSpace=wrap;html=0;fontColor=#000000;fontSize=10;fontStyle=0;">
+          <mxGeometry as="geometry" x="38" y="758" width="515" height="54" />
+        </mxCell>
+        <mxCell id="5" parent="1" vertex="1" value="Start" style="ellipse;whiteSpace=wrap;html=0;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=9.5;spacingLeft=8;spacingRight=8;">
+          <mxGeometry as="geometry" x="79" y="106.5" width="274" height="39" />
+        </mxCell>
+        <mxCell id="6" parent="1" vertex="1" value="Sign in with Microsoft 365" style="rounded=0;whiteSpace=wrap;html=0;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=9.5;spacingLeft=8;spacingRight=8;">
+          <mxGeometry as="geometry" x="79" y="177.5" width="274" height="39" />
+        </mxCell>
+        <mxCell id="7" parent="1" edge="1" source="5" target="6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=open;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;exitX=.5;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="8" parent="1" vertex="1" value="Approved student profile?" style="rhombus;whiteSpace=wrap;html=0;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=9;spacingLeft=24;spacingRight=24;">
+          <mxGeometry as="geometry" x="79" y="240.0" width="274" height="56" />
+        </mxCell>
+        <mxCell id="9" parent="1" vertex="1" value="Complete profile or view verification status (Fig. 57)" style="shape=offPageConnector;perimeter=offPageConnectorPerimeter;whiteSpace=wrap;html=0;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=9.5;spacingLeft=8;spacingRight=8;">
+          <mxGeometry as="geometry" x="401" y="244.0" width="154" height="48" />
+        </mxCell>
+        <mxCell id="10" parent="1" edge="1" source="8" target="9" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=open;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;exitX=1;exitY=.5;entryX=0;entryY=.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="11" parent="1" edge="1" source="6" target="8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=open;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;exitX=.5;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="12" parent="1" vertex="1" value="Load authorized student project data" style="shape=cylinder3;boundedLbl=1;backgroundOutline=1;size=10;whiteSpace=wrap;html=0;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=9.5;spacingLeft=8;spacingRight=8;">
+          <mxGeometry as="geometry" x="79" y="319.5" width="274" height="39" />
+        </mxCell>
+        <mxCell id="13" parent="1" edge="1" source="8" target="12" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=open;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;exitX=.5;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="14" parent="1" vertex="1" value="Open student dashboard" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=0;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=9.5;spacingLeft=8;spacingRight=8;">
+          <mxGeometry as="geometry" x="79" y="390.5" width="274" height="39" />
+        </mxCell>
+        <mxCell id="15" parent="1" edge="1" source="12" target="14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=open;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;exitX=.5;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="16" parent="1" vertex="1" value="End" style="ellipse;whiteSpace=wrap;html=0;align=center;verticalAlign=middle;strokeColor=#000000;fillColor=#ffffff;fontColor=#000000;fontSize=9.5;spacingLeft=8;spacingRight=8;">
+          <mxGeometry as="geometry" x="79" y="461.5" width="274" height="39" />
+        </mxCell>
+        <mxCell id="17" parent="1" edge="1" source="14" target="16" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=open;strokeColor=#000000;fontColor=#000000;fontSize=9;labelBackgroundColor=#ffffff;exitX=.5;exitY=1;entryX=.5;entryY=0;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -127,6 +127,7 @@ export async function POST(request: Request) {
       priority?: string
       chapterNumber?: number
       researchTarget?: unknown
+      enableSurvey?: unknown
     }
 
     const title = typeof body.title === "string" ? body.title.trim() : ""
@@ -202,7 +203,8 @@ export async function POST(request: Request) {
     }
 
     const workflow = !requestedParentId || status !== "todo" ? await getProjectWorkflow(projectId) : null
-    const { researchTarget } = body
+    // Keep the task's existing survey eligibility record until the builder saves a target.
+    const researchTarget = body.enableSurvey === true ? 1 : body.researchTarget
     if (researchTarget !== undefined &&
         (!supportsResearchTracking(project) || requestedParentId || status === "completed" ||
           typeof researchTarget !== "number" || !Number.isInteger(researchTarget) || researchTarget < 1 || researchTarget > 1000000)) {

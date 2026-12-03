@@ -75,6 +75,9 @@ export async function PUT(request: Request, { params }: Context) {
     if (!definition || (body.action !== "draft" && body.action !== "publish")) {
       return NextResponse.json({ error: "Check the title, respondent fields, questions, answer options, and section media before publishing." }, { status: 400 })
     }
+    if (body.action === "publish" && !definition.settings?.responseTarget) {
+      return NextResponse.json({ error: "Set Target responses in survey Settings before publishing." }, { status: 400 })
+    }
     if (definition.settings && !definition.settings.respondentAccess) {
       definition.settings.respondentAccess = definition.settings.requireSignIn ? "sti" : "mixed"
       definition.settings.collectEmail = true

@@ -31,6 +31,7 @@ import { formatCommentTime } from "./utils"
 
 type TaskCommentsPanelProps = {
   selectedTodo: TodoItem
+  mobileCommentsOpen?: boolean
   canAccessComments: boolean
   canChangeTaskState: boolean
   canEditAssignee?: boolean
@@ -169,6 +170,7 @@ function escapeRegExp(value: string) {
 
 export function TaskCommentsPanel({
   selectedTodo,
+  mobileCommentsOpen = false,
   canAccessComments,
   canChangeTaskState,
   canEditAssignee = false,
@@ -322,9 +324,9 @@ export function TaskCommentsPanel({
   }
 
   return (
-    <aside className="order-2 min-w-0 shrink-0 border-t p-4 sm:p-5 lg:min-h-0 lg:border-t-0 lg:p-6">
+    <aside className={`order-first min-w-0 shrink-0 p-4 sm:p-5 lg:order-2 lg:min-h-0 lg:p-6 ${mobileCommentsOpen ? "" : "max-lg:pb-0"}`}>
       <div className={`flex min-w-0 flex-col [overflow-wrap:anywhere] lg:pr-4 ${canAccessComments ? "lg:h-full" : ""}`}>
-        <section className="mb-3 rounded-[2px] border border-slate-200 bg-slate-50/80 p-2.5 dark:border-[var(--border)] dark:bg-[var(--card)]">
+        <section className={`rounded-[2px] border border-slate-200 bg-slate-50/80 p-2.5 dark:border-[var(--border)] dark:bg-[var(--card)] lg:mb-3 ${mobileCommentsOpen ? "max-lg:hidden" : ""}`}>
           <div className="mb-2">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Details
@@ -426,7 +428,7 @@ export function TaskCommentsPanel({
         </section>
 
         {canAccessComments ? (
-        <section className="min-h-0 flex flex-1 flex-col overflow-hidden rounded-[2px] border border-slate-200 bg-white p-4 dark:border-[var(--border)] dark:bg-[var(--card)]">
+        <section className={`min-h-0 flex flex-1 flex-col overflow-hidden rounded-[2px] border border-slate-200 bg-white p-4 dark:border-[var(--border)] dark:bg-[var(--card)] ${mobileCommentsOpen ? "" : "max-lg:hidden"}`}>
           <div className="mb-4 shrink-0">
             <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
               Comments

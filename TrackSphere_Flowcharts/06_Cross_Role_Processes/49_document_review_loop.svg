@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 595.2755905511812 841.8897637795277" role="img"><rect width="100%" height="100%" fill="white"/>
+<text x="38" y="39" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="start">TRACKSPHERE  /  CROSS ROLE PROCESSES</text>
+<text x="38" y="70" font-family="Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">Figure 49. Document review loop</text>
+<polyline points="38,83 557.2755905511812,83" fill="none" stroke="black" stroke-width=".9"/>
+<text x="38" y="770" font-family="Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">The Adviser can request revisions on accessible task evidence; the student returns corrected materials for another</text>
+<text x="38" y="783" font-family="Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">review.</text>
+<text x="38" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">TrackSphere system documentation</text>
+<text x="541" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">49</text>
+<ellipse cx="250.0" cy="126.0" rx="107.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="129.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Start</text>
+<polyline points="38,166 557.2755905511812,166" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="192.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">Student</text>
+<polygon points="143,177.5 357,177.5 357,209.5 357.0,210.5 348.0833333333333,211.7940952255126 339.1666666666667,213.0 330.25,214.03553390593274 321.3333333333333,214.83012701892218 312.4166666666667,215.32962913144533 303.5,215.5 294.5833333333333,215.32962913144533 285.6666666666667,214.83012701892218 276.75,214.03553390593274 267.8333333333333,213.0 258.9166666666667,211.7940952255126 250.0,210.5 241.08333333333331,209.2059047744874 232.16666666666669,208.0 223.25,206.96446609406726 214.33333333333334,206.16987298107782 205.41666666666666,205.67037086855467 196.5,205.5 187.58333333333334,205.67037086855467 178.66666666666666,206.16987298107782 169.75,206.96446609406726 160.83333333333334,208.0 151.91666666666666,209.20590477448738 143.0,210.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="200.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Submit task document evidence</text>
+<polyline points="250.0,145.5 250.0,177.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,171.19687028353127 250.0,177.5 253.04475873877863,171.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="38,237 557.2755905511812,237" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="263.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">Adviser</text>
+<polygon points="143,248.5 357,248.5 357,287.5 143,287.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="271.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Inspect evidence and discuss changes</text>
+<polyline points="250.0,216.5 250.0,248.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,242.19687028353127 250.0,248.5 253.04475873877863,242.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="38,308 557.2755905511812,308" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="326.0" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">Adviser</text>
+<polygon points="250.0,311.0 357,339.0 250.0,367.0 143,339.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="342.06" font-family="Arial,sans-serif" font-size="9" font-weight="400" text-anchor="middle">Ready for completion?</text>
+<polygon points="401,315.0 555,315.0 555,347.16 478.0,363.0 401,347.16" fill="none" stroke="black" stroke-width=".9"/>
+<text x="478.0" y="336.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Request revision and wait for</text>
+<text x="478.0" y="347.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">resubmission (Fig. 39)</text>
+<polyline points="357,339.0 401,339.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="394.69687028353127,342.0447587387786 401,339.0 394.69687028353127,335.9552412612214" fill="none" stroke="black" stroke-width=".9"/>
+<text x="379.0" y="334.0" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">No</text>
+<polyline points="250.0,287.5 250.0,311.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,304.69687028353127 250.0,311.0 253.04475873877863,304.69687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="38,379 557.2755905511812,379" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="405.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">System</text>
+<ellipse cx="250.0" cy="397.0" rx="107.0" ry="6.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="143,397.0 143,422.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="357,397.0 357,422.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="357.0,422.5 348.0833333333333,423.41368334554033 339.1666666666667,424.3117333157176 330.25,425.1787840265556 321.3333333333333,426.0 312.4166666666667,426.76133000306106 303.5,427.4497474683058 294.5833333333333,428.05347338203865 285.6666666666667,428.56217782649105 276.75,428.967156727579 267.8333333333333,429.2614807840235 258.9166666666667,429.44011402961667 250.0,429.5 241.08333333333331,429.44011402961667 232.16666666666669,429.2614807840235 223.25,428.967156727579 214.33333333333334,428.56217782649105 205.41666666666666,428.05347338203865 196.5,427.4497474683058 187.58333333333334,426.76133000306106 178.66666666666666,426.0 169.75,425.1787840265556 160.83333333333334,424.3117333157177 151.91666666666666,423.4136833455404 143.0,422.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="415.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Save permitted completion status</text>
+<polyline points="250.0,367.0 250.0,390.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,384.19687028353127 250.0,390.5 253.04475873877863,384.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<text x="257.0" y="381.75" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">Yes</text>
+<polyline points="38,450 557.2755905511812,450" fill="none" stroke="black" stroke-width=".9"/>
+<text x="42" y="476.5" font-family="Arial,sans-serif" font-size="8" font-weight="700" text-anchor="start">Student</text>
+<polygon points="156,461.5 357,461.5 344,500.5 143,500.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="484.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">View task status and adviser feedback</text>
+<polyline points="250.0,429.5 250.0,461.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,455.19687028353127 250.0,461.5 253.04475873877863,455.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="250.0" cy="552.0" rx="107.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="250.0" y="555.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">End</text>
+<polyline points="250.0,500.5 250.0,532.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="246.95524126122137,526.1968702835312 250.0,532.5 253.04475873877863,526.1968702835312" fill="none" stroke="black" stroke-width=".9"/>
+</svg>

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 595.2755905511812 841.8897637795277" role="img"><rect width="100%" height="100%" fill="white"/>
+<text x="38" y="39" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="start">TRACKSPHERE  /  ADVISER</text>
+<text x="38" y="70" font-family="Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">Figure 30. Survey inspection</text>
+<polyline points="38,83 557.2755905511812,83" fill="none" stroke="black" stroke-width=".9"/>
+<text x="38" y="770" font-family="Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">Survey management access distinguishes student survey writes from adviser review access.</text>
+<text x="38" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">TrackSphere system documentation</text>
+<text x="541" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">30</text>
+<ellipse cx="216.0" cy="126.0" rx="137.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="129.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Start</text>
+<polygon points="79,177.5 353,177.5 353,216.5 79,216.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="200.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Open eligible task and select survey</text>
+<polyline points="216.0,145.5 216.0,177.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,171.19687028353127 216.0,177.5 219.04475873877863,171.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="216.0,240.0 353,268.0 216.0,296.0 79,268.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="271.06" font-family="Arial,sans-serif" font-size="9" font-weight="400" text-anchor="middle">Can access survey task?</text>
+<polygon points="401,244.0 555,244.0 555,292.0 401,292.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="478.0" y="271.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Deny or show unavailable</text>
+<polyline points="353,268.0 401,268.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="394.69687028353127,271.0447587387786 401,268.0 394.69687028353127,264.9552412612214" fill="none" stroke="black" stroke-width=".9"/>
+<text x="377.0" y="263.0" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">No</text>
+<polyline points="216.0,216.5 216.0,240.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,233.69687028353127 216.0,240.0 219.04475873877863,233.69687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="216.0" cy="326.0" rx="137.0" ry="6.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="79,326.0 79,351.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="353,326.0 353,351.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="353.0,351.5 341.5833333333333,352.41368334554033 330.1666666666667,353.3117333157176 318.75,354.1787840265556 307.3333333333333,355.0 295.9166666666667,355.76133000306106 284.5,356.4497474683058 273.0833333333333,357.05347338203865 261.6666666666667,357.56217782649105 250.25,357.967156727579 238.83333333333331,358.2614807840235 227.41666666666669,358.44011402961667 216.0,358.5 204.58333333333334,358.44011402961667 193.16666666666666,358.2614807840235 181.75,357.967156727579 170.33333333333334,357.56217782649105 158.91666666666666,357.05347338203865 147.5,356.4497474683058 136.08333333333334,355.76133000306106 124.66666666666666,355.0 113.25,354.1787840265556 101.83333333333334,353.3117333157177 90.41666666666669,352.4136833455404 79.0,351.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="344.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Read permitted response records and survey definition</text>
+<polyline points="216.0,296.0 216.0,319.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,313.19687028353127 216.0,319.5 219.04475873877863,313.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<text x="223.0" y="310.75" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">Yes</text>
+<polygon points="92,390.5 353,390.5 340,429.5 79,429.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="413.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Show available response views, tallies and exports</text>
+<polyline points="216.0,358.5 216.0,390.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,384.19687028353127 216.0,390.5 219.04475873877863,384.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="216.0" cy="481.0" rx="137.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="484.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">End</text>
+<polyline points="216.0,429.5 216.0,461.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,455.19687028353127 216.0,461.5 219.04475873877863,455.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+</svg>

@@ -143,6 +143,12 @@ export function DashboardBoard({
     [incomingTodos]
   )
   const [selectedTodo, setSelectedTodo] = React.useState<TodoItem | null>(null)
+  const [mobileTaskTab, setMobileTaskTab] = React.useState<"details" | "comments">("details")
+  const mobileTabsId = React.useId()
+  const detailsTabRef = React.useRef<HTMLButtonElement>(null)
+  const commentsTabRef = React.useRef<HTMLButtonElement>(null)
+  const taskScrollRef = React.useRef<HTMLDivElement>(null)
+  const mobileCommentsOpen = canAccessComments && mobileTaskTab === "comments"
   const openedLinkTask = React.useRef<string | null>(null)
   const [openTarget, setOpenTarget] = React.useState<"default" | "comments">(
     "default"
@@ -226,6 +232,7 @@ export function DashboardBoard({
     }
 
     openedLinkTask.current = openTodoId
+    setMobileTaskTab("details")
     setOpenTarget("default")
     setSelectedTodo(todoToOpen)
   }, [openTodoId, todos])
@@ -292,6 +299,7 @@ export function DashboardBoard({
   const handleOpenTask = React.useCallback(
     (todo: TodoItem, target: "default" | "comments" = "default") => {
       setOpenTarget(canAccessComments ? target : "default")
+      setMobileTaskTab(canAccessComments && target === "comments" ? "comments" : "details")
       setSelectedTodo(todo)
     },
     [canAccessComments]
@@ -300,6 +308,7 @@ export function DashboardBoard({
   const handleOpenSubtask = React.useCallback(
     (subtask: TodoItem) => {
       setOpenTarget("default")
+      setMobileTaskTab("details")
       setSelectedTodo(subtask)
     },
     []
@@ -1336,6 +1345,12 @@ export function DashboardBoard({
     [todos, visibleTodos]
   )
 
+  function selectMobileTaskTab(tab: "details" | "comments") {
+    if (tab === mobileTaskTab) return
+    setMobileTaskTab(tab)
+    if (taskScrollRef.current) taskScrollRef.current.scrollTop = 0
+  }
+
   const [dragSource, setDragSource] = React.useState<TodoItem["status"] | null>(null)
   const handleDragStart = (result: DragStart) => {
     setDragSource(result.source.droppableId as TodoItem["status"])
@@ -1502,14 +1517,42 @@ export function DashboardBoard({
 
       <Dialog open={tabActive && (selectedTodo !== null)} onOpenChange={handleDialogOpenChange}>
         {selectedTodo ? (
-          <DialogContent className="h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden border-[var(--board-column-border)] bg-[var(--board-dialog-bg)] p-0 shadow-[var(--board-dialog-shadow)] transition-[background-color,border-color,box-shadow] duration-300 sm:h-[90dvh] sm:w-[94vw] sm:max-w-none lg:h-[88dvh] lg:w-[90vw]">
+          <DialogContent className="flex h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none flex-col gap-0 overflow-hidden border-[var(--board-column-border)] bg-[var(--board-dialog-bg)] p-0 shadow-[var(--board-dialog-shadow)] transition-[background-color,border-color,box-shadow] duration-300 sm:h-[90dvh] sm:w-[94vw] sm:max-w-none lg:h-[88dvh] lg:w-[90vw]">
             <DialogHeader className="sr-only">
               <DialogTitle>{selectedTodo.title}</DialogTitle>
               <DialogDescription>Task details and activity</DialogDescription>
             </DialogHeader>
+            <div className="shrink-0 border-b lg:hidden">
+              <div className="px-4 pb-3 pr-12 pt-4 sm:px-5 sm:pr-14">
+                <div className="text-xs font-semibold text-muted-foreground">
+                  {selectedParentTodo ? <button type="button" className="underline underline-offset-2"
+                    onClick={() => handleOpenTask(selectedParentTodo)}>{selectedTodoIdParts?.parentId}</button> : selectedTodoIdParts?.parentId ?? selectedTodo.displayId}
+                  {selectedTodoIdParts?.subtaskId && ` / ${selectedTodoIdParts.subtaskId}`}
+                </div>
+                <p className="mt-1 line-clamp-2 font-display text-lg font-semibold [overflow-wrap:anywhere]" title={selectedTodo.title}>{selectedTodo.title}</p>
+              </div>
+              {canAccessComments && <div role="tablist" aria-label="Task views" className="flex gap-3 px-4 sm:px-5" onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return
+                event.preventDefault()
+                const next = event.key === "Home" ? "details" : event.key === "End" ? "comments" : mobileCommentsOpen ? "details" : "comments"
+                selectMobileTaskTab(next)
+                const target = next === "details" ? detailsTabRef : commentsTabRef
+                target.current?.focus()
+              }}>
+                {(["details", "comments"] as const).map((tab) => (
+                  <button key={tab} type="button" role="tab" ref={tab === "details" ? detailsTabRef : commentsTabRef}
+                    id={`${mobileTabsId}-${tab}`} aria-controls={`${mobileTabsId}-content`}
+                    aria-selected={mobileTaskTab === tab} tabIndex={mobileTaskTab === tab ? 0 : -1}
+                    className="min-h-11 border-b-2 border-transparent px-2 text-sm font-medium text-muted-foreground focus-visible:outline-ring aria-selected:border-primary aria-selected:text-foreground"
+                    onClick={() => selectMobileTaskTab(tab)}>
+                    {tab === "details" ? "Task Details" : `Comments (${commentThreads[selectedTodo.id]?.length ?? selectedTodo.comments ?? 0})`}
+                  </button>
+                ))}
+              </div>}
+            </div>
             {isFirstTaskOpenLoading ? (
-              <div className="flex h-full min-h-0 flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)] lg:overflow-hidden">
-                <div className="min-w-0 shrink-0 p-4 sm:p-5 lg:min-h-0 lg:border-r lg:p-6 dark:border-[var(--border)]">
+              <div id={`${mobileTabsId}-content`} className="flex h-full min-h-0 flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)] lg:overflow-hidden">
+                <div className={`min-w-0 shrink-0 p-4 sm:p-5 lg:min-h-0 lg:border-r lg:p-6 dark:border-[var(--border)] ${mobileCommentsOpen ? "max-lg:hidden" : ""}`}>
                   <div className="space-y-5">
                     <div className="space-y-3">
                       <Skeleton className="h-4 w-20" />
@@ -1543,7 +1586,7 @@ export function DashboardBoard({
                   </div>
                 </div>
 
-                <div className="min-w-0 shrink-0 p-4 sm:p-5 lg:min-h-0 lg:p-6">
+                <div className={`min-w-0 shrink-0 p-4 sm:p-5 lg:min-h-0 lg:p-6 ${mobileCommentsOpen ? "" : "max-lg:hidden"}`}>
                   <div className="flex min-h-48 flex-col gap-4 lg:h-full lg:min-h-0">
                     <Skeleton className="h-32 w-full rounded-[2px]" />
                     {canAccessComments ? (
@@ -1556,18 +1599,20 @@ export function DashboardBoard({
                 </div>
               </div>
             ) : (
-            <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-y-auto overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+            <div ref={taskScrollRef} id={`${mobileTabsId}-content`} role={canAccessComments ? "tabpanel" : undefined}
+              aria-labelledby={canAccessComments ? `${mobileTabsId}-${mobileTaskTab}` : undefined}
+              className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-y-auto overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
               <div
                 className={`min-w-0 shrink-0 p-4 sm:p-5 lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden lg:overscroll-contain lg:p-6 ${
                   isSubmissionActionsOpen[selectedTodo.id]
                     ? "order-1 border-slate-200 pt-10 dark:border-[var(--border)] sm:pt-12 lg:border-r lg:pt-12"
                     : "order-1 border-slate-200 dark:border-[var(--border)] lg:border-r"
-                }`}
+                } ${mobileCommentsOpen ? "max-lg:hidden" : ""}`}
               >
                 <div className="min-w-0 [overflow-wrap:anywhere] sm:pr-3 lg:pr-4">
                   {!isSubmissionActionsOpen[selectedTodo.id] ? (
                     <>
-                      <DialogHeader className="mb-5 text-left sm:mb-6">
+                      <DialogHeader className="mb-5 hidden text-left sm:mb-6 lg:flex">
                         <div className="mb-2 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                           <span className="inline-flex h-6 w-6 items-center justify-center rounded-[2px] border border-slate-200 bg-slate-50 text-slate-600 dark:border-[var(--border)] dark:bg-[var(--card)] dark:text-slate-300">
                             <FolderCheck className="h-3.5 w-3.5" />
@@ -1707,6 +1752,7 @@ export function DashboardBoard({
 
               <TaskCommentsPanel
                 selectedTodo={selectedTodo}
+                mobileCommentsOpen={mobileCommentsOpen}
                 canChangeTaskState={canChangeTaskState && !selectedParentCompleted}
                 canEditAssignee={canEditAssignee && !selectedTaskLocked}
                 isSavingTaskStatus={isSavingTaskStatus}

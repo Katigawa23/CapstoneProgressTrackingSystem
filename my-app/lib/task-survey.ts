@@ -31,7 +31,7 @@ export type RespondentField = {
   id: string; label: string; type: keyof typeof respondentFieldTypes; required: boolean; options?: string[]
 }
 export type RespondentAccess = "sti" | "mixed"
-export type SurveySettings = { confirmation: string; collectEmail: boolean; requireSignIn: boolean; limitOne: boolean; respondentAccess?: RespondentAccess }
+export type SurveySettings = { confirmation: string; collectEmail: boolean; requireSignIn: boolean; limitOne: boolean; respondentAccess?: RespondentAccess; responseTarget?: number }
 export type SurveyDefinition = {
   title: string; purpose: string; questions: SurveyQuestion[]; sections?: SurveySection[]; settings?: SurveySettings; respondentFields?: RespondentField[]
 }
@@ -41,6 +41,11 @@ export const defaultSurveySettings: SurveySettings = {
   confirmation: "Thank you. Your response has been recorded.", collectEmail: false, requireSignIn: false, limitOne: false,
 }
 export const maxSurveyBytes = 4_000_000
+export const maxSurveyResponses = 1_000_000
+
+export function isSurveyResponseTarget(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= maxSurveyResponses
+}
 
 export function isSurveyId(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
@@ -114,6 +119,8 @@ export function readSurveyDefinition(input: unknown, draft = false): SurveyDefin
     })
   }
   const respondentAccess = raw.settings?.respondentAccess
+  const responseTarget = raw.settings?.responseTarget
+  if (responseTarget !== undefined && !isSurveyResponseTarget(responseTarget)) return null
   if (respondentAccess !== undefined && respondentAccess !== "sti" && respondentAccess !== "mixed") return null
   const settings: SurveySettings = {
     confirmation: trimmed(raw.settings?.confirmation, 1000) || defaultSurveySettings.confirmation,
@@ -121,6 +128,7 @@ export function readSurveyDefinition(input: unknown, draft = false): SurveyDefin
     requireSignIn: respondentAccess ? respondentAccess === "sti" : raw.settings?.requireSignIn === true || raw.settings?.limitOne === true,
     limitOne: respondentAccess !== "mixed" && raw.settings?.limitOne === true,
     ...(respondentAccess ? { respondentAccess } : {}),
+    ...(responseTarget !== undefined ? { responseTarget } : {}),
   }
   if (raw.respondentFields !== undefined && (!Array.isArray(raw.respondentFields) || raw.respondentFields.length > 20)) return null
   const respondentFields: RespondentField[] = []

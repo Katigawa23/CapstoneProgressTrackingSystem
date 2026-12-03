@@ -851,7 +851,7 @@ export function DashboardBoardPageClient({
     setCreateChapterNumber(null)
   }
 
-  const handleCreateItem = async (researchTarget?: number) => {
+  const handleCreateItem = async (setupSurvey = false) => {
     if (isCreatingTask) return
 
     if (!createTitle.trim() || !createStartDate || !createDueDate || (workflow?.requiresChapter !== false && !createChapterNumber)) {
@@ -893,7 +893,7 @@ export function DashboardBoardPageClient({
           assigneeId: createAssigneeId,
           priority: createPriority,
           chapterNumber: workflow?.requiresChapter === false ? undefined : createChapterNumber,
-          researchTarget,
+          enableSurvey: setupSurvey || undefined,
         }),
       })
 
@@ -912,6 +912,9 @@ export function DashboardBoardPageClient({
       setTodos((currentTodos) => upsertItemsById(currentTodos, createdTodos))
       resetCreateForm()
       setCreateOpen(false)
+      if (setupSurvey && currentUser?.role === "student") {
+        router.push("/dashboard/surveys/" + encodeURIComponent(data.item.id) + "?new=1")
+      }
     } catch (error) {
       setCreateTaskError(
         error instanceof Error ? error.message : "Failed to create backlog item"
@@ -1333,7 +1336,7 @@ export function DashboardBoardPageClient({
         priority={createPriority}
         chapterNumber={createChapterNumber}
         requiresChapter={workflow?.requiresChapter}
-        researchApproach={selectedProject?.researchApproach}
+        opensSurveyAfterCreate={currentUser?.role === "student"}
         supportsResearchTracking={supportsResearchTracking(selectedProject)}
         onTitleChange={(value) => {
           setCreateTaskError(null)

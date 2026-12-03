@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PublicSurveyForm } from "@/app/survey/[token]/survey-form"
 import {
   defaultSections, defaultSurveySettings, displaySurveyAnswer, questionTypes,
-  readSurveyDefinition, respondentFieldTypes, type RespondentField, type SurveyAnswer, type SurveyDefinition, type SurveySection, type SurveySettings,
+  isSurveyResponseTarget, maxSurveyResponses, readSurveyDefinition, respondentFieldTypes, type RespondentField, type SurveyAnswer, type SurveyDefinition, type SurveySection, type SurveySettings,
 } from "@/lib/task-survey"
 import type { SurveyTally } from "@/lib/survey-tallies"
 import { SurveyOverallChart, SurveyResponseChart } from "./survey-response-charts"
@@ -202,6 +202,11 @@ export function TaskSurveyPanel({ taskId, surveyToken, canManage }: {
 
   async function save(action: "draft" | "publish" | "close" | "reopen") {
     if (saving) return
+    if (action === "publish" && !isSurveyResponseTarget(draft?.settings?.responseTarget)) {
+      setTab("settings")
+      setError("Set Target responses before publishing. Enter a whole number from 1 to 1,000,000.")
+      return
+    }
     const definition = action === "publish" ? readSurveyDefinition(draft) : action === "draft" ? readSurveyDefinition(draft, true) : undefined
     if ((action === "draft" || action === "publish") && !definition) {
       setError("Check the survey title, respondent fields, question settings, and section media.")
@@ -406,6 +411,15 @@ export function TaskSurveyPanel({ taskId, surveyToken, canManage }: {
         <TabsContent value="settings" className="space-y-2">
           <fieldset disabled={!canEdit || saving} className="space-y-3 rounded-lg border p-3">
             <legend className="px-1 text-sm font-semibold">Response settings</legend>
+            {(canEdit || settings.responseTarget !== undefined) && (
+              <label className="grid max-w-xs gap-1 text-sm">Target responses
+                <Input type="number" inputMode="numeric" min={1} max={maxSurveyResponses} step={1}
+                  value={settings.responseTarget ?? ""} placeholder="e.g. 50"
+                  onChange={(event) => updateSettings({ responseTarget: event.target.value === "" ? undefined : Number(event.target.value) })}
+                  className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+                <span className="text-xs text-muted-foreground">The survey stops accepting responses when it reaches this number.</span>
+              </label>
+            )}
             {settings.respondentAccess ? (
               <label className="grid gap-1 text-sm">Respondent access
                 <select className="h-9 rounded-md border border-input bg-background px-2" value={settings.respondentAccess}

@@ -4,7 +4,7 @@ import { buildSurveyTallies, surveyTallyCsvRows, type AnswerFrequency, type File
 import { getDb } from "@/lib/server-db"
 import { ensureResearchProgressSchema, latestResearchProgressQuery } from "@/lib/server-research-progress"
 import {
-  defaultSurveySettings, isStiSurveyRespondent, isSurveyEmail, isSurveyId, readSurveyDefinition, surveyCsv, encodeSurveyCsvRows, validateRespondentInfo, validateSurveyResponse,
+  defaultSurveySettings, isStiSurveyRespondent, isSurveyEmail, isSurveyId, maxSurveyResponses, readSurveyDefinition, surveyCsv, encodeSurveyCsvRows, validateRespondentInfo, validateSurveyResponse,
   type SurveyAnswer, type SurveyDefinition,
 } from "@/lib/task-survey"
 
@@ -142,7 +142,9 @@ export async function getPublicTaskSurvey(token: string) {
     join projects p on p.id=b.project_id
     join lateral (select target,completed from task_research_progress where task_id=b.id order by id desc limit 1) progress on true
     where s.token=$1 and s.published_at is not null and s.closed_at is null and not p.is_archived
-      and not b.is_archived and not b.is_deleted and b.status <> 'completed' and (select count(*) from task_survey_responses where survey_token=s.token) < progress.target
+      and not b.is_archived and not b.is_deleted and b.status <> 'completed'
+      and (select count(*) from task_survey_responses where survey_token=s.token) <
+        coalesce((s.configuration #>> '{settings,responseTarget}')::integer, progress.target)
   `, [token])
   return row ? definition(row) : null
 }
@@ -193,7 +195,7 @@ export async function submitPublicSurvey(token: string, submissionId: string, in
     const { rows: [received] } = await client.query<{ count: number }>(
       "select count(*)::int as count from task_survey_responses where survey_token=$1", [token]
     )
-    if (!row.accepting || !count || received.count >= count.target) return { status: "closed" as const }
+    if (!row.accepting || !count || received.count >= (settings.responseTarget ?? count.target)) return { status: "closed" as const }
     const providedEmail = typeof inputEmail === "string" ? inputEmail.trim() : ""
     const email = settings.collectEmail ? session?.email ?? providedEmail : null
     const validated = validateSurveyResponse(survey, input, files)
@@ -222,9 +224,11 @@ export async function submitPublicSurvey(token: string, submissionId: string, in
         [row.task_id, submissionId, file.index, file.name, file.type, file.bytes, token],
       )
     }
-    if (count.completed < count.target) await client.query(
+    const taskTarget = settings.responseTarget === undefined ? count.target
+      : Math.max(count.target, settings.responseTarget, Math.min(maxSurveyResponses, count.completed + 1))
+    if (count.completed < taskTarget) await client.query(
       "insert into task_research_progress (task_id,target,completed,recorded_by) values ($1,$2,$3,$4)",
-      [row.task_id, count.target, count.completed + 1, row.published_by],
+      [row.task_id, taskTarget, count.completed + 1, row.published_by],
     )
     await client.query("commit")
     committed = true

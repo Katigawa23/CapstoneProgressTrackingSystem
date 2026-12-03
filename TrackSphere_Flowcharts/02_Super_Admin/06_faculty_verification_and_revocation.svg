@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 595.2755905511812 841.8897637795277" role="img"><rect width="100%" height="100%" fill="white"/>
+<text x="38" y="39" font-family="Arial,sans-serif" font-size="9" font-weight="700" text-anchor="start">TRACKSPHERE  /  SUPER ADMIN</text>
+<text x="38" y="70" font-family="Arial,sans-serif" font-size="17" font-weight="700" text-anchor="start">Figure 06. Faculty verification and revocation</text>
+<polyline points="38,83 557.2755905511812,83" fill="none" stroke="black" stroke-width=".9"/>
+<text x="38" y="770" font-family="Arial,sans-serif" font-size="10" font-weight="400" text-anchor="start">The Super Admin reviews faculty access and can revoke or restore verification within applicable restrictions.</text>
+<text x="38" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">TrackSphere system documentation</text>
+<text x="541" y="817" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">06</text>
+<ellipse cx="216.0" cy="126.0" rx="137.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="129.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Start</text>
+<polygon points="79,177.5 353,177.5 353,216.5 79,216.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="200.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Open Faculty Verification</text>
+<polyline points="216.0,145.5 216.0,177.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,171.19687028353127 216.0,177.5 219.04475873877863,171.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="216.0" cy="255.0" rx="137.0" ry="6.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="79,255.0 79,280.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="353,255.0 353,280.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="353.0,280.5 341.5833333333333,281.41368334554033 330.1666666666667,282.3117333157176 318.75,283.1787840265556 307.3333333333333,284.0 295.9166666666667,284.76133000306106 284.5,285.4497474683058 273.0833333333333,286.05347338203865 261.6666666666667,286.56217782649105 250.25,286.967156727579 238.83333333333331,287.2614807840235 227.41666666666669,287.44011402961667 216.0,287.5 204.58333333333334,287.44011402961667 193.16666666666666,287.2614807840235 181.75,286.967156727579 170.33333333333334,286.56217782649105 158.91666666666666,286.05347338203865 147.5,285.4497474683058 136.08333333333334,284.76133000306106 124.66666666666666,284.0 113.25,283.1787840265556 101.83333333333334,282.3117333157177 90.41666666666669,281.4136833455404 79.0,280.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="273.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Load faculty verification records</text>
+<polyline points="216.0,216.5 216.0,248.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,242.19687028353127 216.0,248.5 219.04475873877863,242.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="92,319.5 353,319.5 340,358.5 79,358.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="342.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Choose approve, reject, revoke or restore</text>
+<polyline points="216.0,287.5 216.0,319.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,313.19687028353127 216.0,319.5 219.04475873877863,313.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<polygon points="216.0,382.0 353,410.0 216.0,438.0 79,410.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="413.06" font-family="Arial,sans-serif" font-size="9" font-weight="400" text-anchor="middle">Valid action and current eligible record?</text>
+<polygon points="401,386.0 555,386.0 555,434.0 401,434.0" fill="none" stroke="black" stroke-width=".9"/>
+<text x="478.0" y="407.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Correct remarks or resolve</text>
+<text x="478.0" y="418.73" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">active assignments</text>
+<polyline points="353,410.0 401,410.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="394.69687028353127,413.0447587387786 401,410.0 394.69687028353127,406.9552412612214" fill="none" stroke="black" stroke-width=".9"/>
+<text x="377.0" y="405.0" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="middle">No</text>
+<polyline points="216.0,358.5 216.0,382.0" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,375.69687028353127 216.0,382.0 219.04475873877863,375.69687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="216.0" cy="468.0" rx="137.0" ry="6.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="79,468.0 79,493.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="353,468.0 353,493.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="353.0,493.5 341.5833333333333,494.41368334554033 330.1666666666667,495.3117333157176 318.75,496.1787840265556 307.3333333333333,497.0 295.9166666666667,497.76133000306106 284.5,498.4497474683058 273.0833333333333,499.05347338203865 261.6666666666667,499.56217782649105 250.25,499.967156727579 238.83333333333331,500.2614807840235 227.41666666666669,500.44011402961667 216.0,500.5 204.58333333333334,500.44011402961667 193.16666666666666,500.2614807840235 181.75,499.967156727579 170.33333333333334,499.56217782649105 158.91666666666666,499.05347338203865 147.5,498.4497474683058 136.08333333333334,497.76133000306106 124.66666666666666,497.0 113.25,496.1787840265556 101.83333333333334,495.3117333157177 90.41666666666669,494.4136833455404 79.0,493.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="486.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Persist decision and review metadata</text>
+<polyline points="216.0,438.0 216.0,461.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,455.19687028353127 216.0,461.5 219.04475873877863,455.19687028353127" fill="none" stroke="black" stroke-width=".9"/>
+<text x="223.0" y="452.75" font-family="Arial,sans-serif" font-size="8" font-weight="400" text-anchor="start">Yes</text>
+<polygon points="79,532.5 353,532.5 353,571.5 79,571.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="555.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">Notify faculty account</text>
+<polyline points="216.0,500.5 216.0,532.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,526.1968702835312 216.0,532.5 219.04475873877863,526.1968702835312" fill="none" stroke="black" stroke-width=".9"/>
+<ellipse cx="216.0" cy="623.0" rx="137.0" ry="19.5" fill="none" stroke="black" stroke-width=".9"/>
+<text x="216.0" y="626.23" font-family="Arial,sans-serif" font-size="9.5" font-weight="400" text-anchor="middle">End</text>
+<polyline points="216.0,571.5 216.0,603.5" fill="none" stroke="black" stroke-width=".9"/>
+<polyline points="212.95524126122137,597.1968702835312 216.0,603.5 219.04475873877863,597.1968702835312" fill="none" stroke="black" stroke-width=".9"/>
+</svg>

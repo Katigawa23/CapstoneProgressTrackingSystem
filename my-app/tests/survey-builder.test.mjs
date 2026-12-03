@@ -11,6 +11,15 @@ vm.runInNewContext(ts.transpileModule(source, {
 }).outputText, sandbox)
 const { readSurveyDefinition, nextSurveySection, validateSurveyResponse, surveyCsv } = sandbox.exports
 
+test('survey response targets must be whole numbers within the supported range', () => {
+  const survey = { title: 'Feedback', questions: [{ label: 'Comments', type: 'text' }] }
+  assert.equal(readSurveyDefinition({ ...survey, settings: { responseTarget: 25 } }).settings.responseTarget, 25)
+  for (const responseTarget of [0, 1.5, 1_000_001, '25', null]) {
+    assert.equal(readSurveyDefinition({ ...survey, settings: { responseTarget } }), null)
+  }
+  assert.equal(readSurveyDefinition(survey).settings.responseTarget, undefined)
+})
+
 test('respondent settings validate custom fields and include their answers in CSV', () => {
   const { isStiSurveyRespondent, validateRespondentInfo } = sandbox.exports
   const age = '10000000-0000-4000-8000-000000000001'

@@ -57,7 +57,7 @@ export async function PUT(request: Request, { params }: Context) {
     const body = await request.json().catch(() => null)
     const { target, completed, revision } = body ?? {}
     if (revision === null) {
-      return NextResponse.json({ error: "Enable Track research count when creating the task to use surveys." }, { status: 409 })
+      return NextResponse.json({ error: "Enable surveys when creating the task to use this feature." }, { status: 409 })
     }
     if (!Number.isInteger(target) || target < 1 || target > 1000000 || !Number.isInteger(completed) ||
         completed < 0 || completed > target || typeof revision !== "string" || !/^\d{1,19}$/.test(revision)) {
