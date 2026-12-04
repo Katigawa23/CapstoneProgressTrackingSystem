@@ -11,17 +11,11 @@ import {
 
 import { AvatarNameTooltip } from "@/components/ui/avatar"
 import type { DashboardProject } from "@/lib/projects"
+import { progressStatus, roadmapStatuses } from "@/lib/roadmap-progress"
 import type { BacklogApiItem } from "../types"
 
 const cardClass =
   "min-w-0 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5"
-
-const statusStyles = {
-  todo: { label: "To Do", color: "text-slate-600 dark:text-slate-300", bar: "bg-slate-400" },
-  inprogress: { label: "In Progress", color: "text-blue-700 dark:text-blue-300", bar: "bg-blue-500" },
-  revision: { label: "Revision", color: "text-amber-700 dark:text-amber-300", bar: "bg-amber-500" },
-  completed: { label: "Completed", color: "text-emerald-700 dark:text-emerald-300", bar: "bg-emerald-500" },
-} as const
 
 function formatDate(value?: string | null) {
   if (!value) return "No date"
@@ -45,9 +39,9 @@ export function CoordinatorRoadmapOverview({ project, items }: {
 }) {
   const now = new Date()
   const rootItems = items.filter((item) => !item.parentId)
-  const statusCards = Object.entries(statusStyles).map(([status, style]) => ({
+  const statusCards = roadmapStatuses.map((style) => ({
     ...style,
-    value: rootItems.filter((item) => item.status === status).length,
+    value: rootItems.filter((item) => progressStatus(item.status) === style.id).length,
   }))
   const largestStatusCount = Math.max(1, ...statusCards.map((status) => status.value))
 
@@ -92,11 +86,11 @@ export function CoordinatorRoadmapOverview({ project, items }: {
           {statusCards.map((status) => (
             <div key={status.label} className="rounded-xl border border-border bg-muted/30 p-3">
               <div className="flex flex-col gap-1">
-                <p className={`flex items-center gap-2 text-xs font-semibold sm:text-sm ${status.color}`}><span className={`size-2 shrink-0 rounded-full ${status.bar}`} aria-hidden="true" />{status.label}</p>
+                <p className={`flex items-center gap-2 text-xs font-semibold sm:text-sm ${status.text}`}><span className={`size-2 shrink-0 rounded-full ${status.color}`} aria-hidden="true" />{status.label}</p>
                 <p className="text-2xl font-semibold tabular-nums text-foreground">{status.value}</p>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-[var(--surface-hover)]">
-                <div className={`h-full rounded-full ${status.bar}`} style={{ width: `${(status.value / largestStatusCount) * 100}%` }} />
+                <div className={`h-full rounded-full ${status.color}`} style={{ width: `${(status.value / largestStatusCount) * 100}%` }} />
               </div>
             </div>
           ))}

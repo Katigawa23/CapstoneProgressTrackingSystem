@@ -45,6 +45,7 @@ import { RoleProvider } from "@/lib/role-context"
 import { canAccessPath, isUserRole, roleLabels, type UserRole } from "@/lib/rbac"
 import { BacklogLoadingSkeleton } from "./backlog/backlog-loading-skeleton"
 import { NotificationMenu } from "@/components/notification-menu"
+import { NotificationCenter } from "@/components/notification-center"
 
 function ProfileMenu({
   photo,
@@ -300,6 +301,7 @@ export function DashboardLayoutClient({
       taskReadOnly={!session?.user.id || coordinatorMode || isSuperAdminViewer(session.user.id)}
     >
       <SidebarProvider>
+        <NotificationCenter key={session?.user.id ?? ""} enabled={Boolean(session?.user.id) && !authLoading}>
         <OpenProjectCreationContext.Provider value={coordinatorMode ? openProjectCreation : null}>
         <header className="fixed inset-x-0 top-0 z-50 flex h-16 items-center border-b bg-background/80 px-2 shadow-sm backdrop-blur-md dark:border-[var(--border)] dark:bg-[var(--background)] dark:shadow-none sm:px-6">
           <div className="flex min-w-0 items-center gap-1 sm:gap-3">
@@ -352,6 +354,7 @@ export function DashboardLayoutClient({
         </SidebarInset>
         </WorkspaceTabsProvider>
         </OpenProjectCreationContext.Provider>
+        </NotificationCenter>
       </SidebarProvider>
     </RoleProvider>
   )

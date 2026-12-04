@@ -195,6 +195,7 @@ export function FinalProjectsView({ published = [], own = [], review, viewerId }
   published?: FinalProject[]; own?: FinalProject[]; review?: FinalProject[]; viewerId?: string
 }) {
   const [tab, setTab] = useState<"published" | "own">("published")
+  const [reviewTab, setReviewTab] = useState("final-materials")
   const [query, setQuery] = useState("")
   const [submittedQuery, setSubmittedQuery] = useState("")
   const [type, setType] = useState("")
@@ -246,9 +247,15 @@ export function FinalProjectsView({ published = [], own = [], review, viewerId }
     }
   }
   const mode = review ? "review" : tab === "own" && own.length ? "own" : "published"
+  const reviewProjects = review?.filter((project) => (
+    (project.status === "published") === (reviewTab === "published")
+  ))
   const results = mode === "published"
     ? searchRepository(published, submittedQuery, type)
-    : (review ?? own).map((project) => ({ project, excerpt: [] }))
+    : (reviewProjects ?? own).map((project) => ({ project, excerpt: [] }))
+  const reviewEmptyMessage = reviewTab === "published"
+    ? "No published projects in your assigned groups yet."
+    : "No projects awaiting final materials or review."
 
   const content = (
     <div className="space-y-4">
@@ -318,7 +325,7 @@ export function FinalProjectsView({ published = [], own = [], review, viewerId }
         </div>
       ) : (
         <p className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-          {review ? "No completed projects in your assigned groups yet." : "No projects found. Try a shorter keyword or check your spelling."}
+          {review ? reviewEmptyMessage : "No projects found. Try a shorter keyword or check your spelling."}
         </p>
       )}
     </div>
@@ -335,8 +342,16 @@ export function FinalProjectsView({ published = [], own = [], review, viewerId }
             </Link>
           </Button>
         )}
-        <h1 className="font-display text-2xl font-semibold">{review ? "Completed Projects" : "Project Repository"}</h1>
-        {!review && own.length > 0 ? (
+        <h1 className="font-display text-2xl font-semibold">{review ? "Completed Projects" : "Project Library"}</h1>
+        {review ? (
+          <Tabs value={reviewTab} onValueChange={setReviewTab} className="gap-4">
+            <TabsList variant="line" aria-label="Completed project views" className="h-auto w-full flex-wrap justify-start gap-4 border-b border-border px-0 sm:gap-6">
+              <TabsTrigger value="final-materials" className="min-w-0 flex-none px-1 after:bg-primary">Final Submissions</TabsTrigger>
+              <TabsTrigger value="published" className="min-w-0 flex-none px-1 after:bg-primary">Published Projects</TabsTrigger>
+            </TabsList>
+            <TabsContent value={reviewTab}>{content}</TabsContent>
+          </Tabs>
+        ) : own.length > 0 ? (
           <Tabs value={mode} onValueChange={(value) => setTab(value === "own" ? "own" : "published")} className="gap-4">
             <TabsList variant="line" aria-label="Repository views" className="w-full justify-start gap-4 border-b border-border px-0 sm:gap-6">
               <TabsTrigger value="published" className="min-w-0 flex-none px-1 after:bg-primary">Published Projects</TabsTrigger>

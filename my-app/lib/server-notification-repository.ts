@@ -19,6 +19,7 @@ let schemaReady: Promise<unknown> | null = null
 
 export async function ensureNotificationSchema() {
   schemaReady ??= ensureProjectsSchema().then(ensureBacklogSchema).then(() => getDb().query(`
+    select pg_advisory_xact_lock(178429038);
     create table if not exists notifications (
       id uuid primary key default gen_random_uuid(),
       recipient_user_id text not null references users(microsoft_user_id) on delete cascade,
@@ -35,8 +36,24 @@ export async function ensureNotificationSchema() {
       created_at timestamptz not null default now()
     );
     alter table notifications add column if not exists dismissed_at timestamptz;
+    alter table notifications add column if not exists popup_shown_at timestamptz;
+    alter table public.notifications enable row level security;
+    revoke all privileges on public.notifications from public, anon, authenticated;
     create index if not exists notifications_recipient_created_idx
       on notifications(recipient_user_id, created_at desc);
+    create index if not exists notifications_pending_popup_idx
+      on notifications(recipient_user_id, created_at, id)
+      where popup_shown_at is null and dismissed_at is null and not is_read;
+    create or replace function public.tracksphere_notification_change() returns trigger
+    language plpgsql set search_path = pg_catalog as $$
+    begin
+      perform pg_notify('tracksphere_notifications', coalesce(to_jsonb(new) ->> TG_ARGV[0], to_jsonb(old) ->> TG_ARGV[0]));
+      return null;
+    end
+    $$;
+    create or replace trigger tracksphere_notification_change
+      after insert or update or delete on public.notifications
+      for each row execute function public.tracksphere_notification_change('recipient_user_id');
     ${notificationEmailSchema}
   `)).catch((error) => { schemaReady = null; throw error })
   await schemaReady
@@ -136,21 +153,24 @@ async function createDueNotifications(userId: string) {
     `insert into notifications (
        recipient_user_id, project_id, backlog_item_id, type, title, message, href, dedupe_key, created_at
      )
-     select b.assignee_id, b.project_id, b.id, 'task_due', 'Task due date reached',
-       'Your task “' || b.title || '” is due today or overdue.', '/dashboard/backlog',
-       'task-due:' || b.id::text || ':' || b.due_date::text,
-       greatest(now(), b.due_date::timestamptz)
+     select b.assignee_id, b.project_id, b.id,
+       case when b.due_date::date > (now() at time zone 'Asia/Manila')::date then 'task_due_soon' else 'task_due' end,
+       case when b.due_date::date > (now() at time zone 'Asia/Manila')::date then 'Task due tomorrow' else 'Task due date reached' end,
+       'Check the deadline for “' || b.title || '”.', '/dashboard/board?taskId=' || b.id::text,
+       case when b.due_date::date > (now() at time zone 'Asia/Manila')::date then 'task-due-soon:' else 'task-due:' end
+         || b.id::text || ':' || b.due_date::text,
+       now()
      from backlog b
      where b.assignee_id = $1 and b.due_date is not null
-       and b.due_date::date <= (now() at time zone 'Asia/Manila')::date
+       and b.due_date::date <= (now() at time zone 'Asia/Manila')::date + 1
        and b.status <> 'completed' and b.is_archived = false and b.is_deleted = false
      on conflict (dedupe_key) do nothing`,
     [userId]
   )
 }
 
-export async function listNotifications(userId: string) {
-  await createDueNotifications(userId)
+export async function listNotifications(userId: string, checkDueTasks = true) {
+  if (checkDueTasks) await createDueNotifications(userId)
   const result = await getDb().query<{
     id: string; type: string; title: string; message: string; actor_name: string | null
     project_id: string | null; href: string
@@ -169,8 +189,13 @@ export async function listNotifications(userId: string) {
        n.is_read, n.created_at
      from notifications n
      left join users actor on actor.microsoft_user_id = n.actor_user_id
-     where n.recipient_user_id = $1 and n.dismissed_at is null
-     order by n.created_at desc limit 50`,
+     where n.recipient_user_id = $1 and n.dismissed_at is null and (
+       not n.is_read or n.id in (
+         select id from notifications where recipient_user_id=$1 and dismissed_at is null and is_read
+         order by created_at desc,id desc limit 50
+       )
+     )
+     order by n.created_at desc, n.id desc`,
     [userId]
   )
   return result.rows.map((row) => ({
@@ -180,6 +205,33 @@ export async function listNotifications(userId: string) {
     href: row.href, read: row.is_read,
     createdAt: new Date(row.created_at).toISOString(),
   })) satisfies AppNotification[]
+}
+
+export async function listPendingNotificationPopups(userId: string) {
+  const { rows } = await getDb().query<{ id: string }>(`
+    select id from public.notifications
+    where recipient_user_id=$1 and dismissed_at is null and not is_read and popup_shown_at is null
+    order by created_at, id limit 12
+  `, [userId])
+  return rows.map(({ id }) => id)
+}
+
+export async function claimNotificationPopups(userId: string, ids: string[]) {
+  await ensureSchema()
+  const { rows } = await getDb().query<{ id: string }>(`
+    update public.notifications set popup_shown_at=now()
+    where recipient_user_id=$1 and id=any($2::uuid[]) and dismissed_at is null and not is_read
+      and popup_shown_at is null returning id
+  `, [userId, ids])
+  return rows.map(({ id }) => id)
+}
+
+export async function countUnreadNotifications(userId: string) {
+  const { rows } = await getDb().query<{ count: number }>(
+    "select count(*)::int as count from notifications where recipient_user_id=$1 and dismissed_at is null and not is_read",
+    [userId],
+  )
+  return rows[0].count
 }
 
 export async function markNotificationRead(userId: string, id?: string) {

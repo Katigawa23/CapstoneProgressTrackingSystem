@@ -59,7 +59,7 @@ export const getDashboardProjectsData = cache(async () => {
   return listProjects(user.id)
 })
 
-export async function getSelectedProjectData(requestedProjectId?: string) {
+export async function getSelectedProjectData(requestedProjectId?: string, { includeItems = true } = {}) {
   const user = await readAuthenticatedUser()
 
   if (!user?.id) {
@@ -80,7 +80,7 @@ export async function getSelectedProjectData(requestedProjectId?: string) {
   const selectedProject =
     projects.find((project) => project.id === (requestedProjectId || selectedProjectId)) ?? projects[0] ?? null
 
-  const items = selectedProject
+  const items = selectedProject && includeItems
     ? await (
         useDashboardCache
           ? getCachedBacklogItemsWithStats(selectedProject.id, user.id)

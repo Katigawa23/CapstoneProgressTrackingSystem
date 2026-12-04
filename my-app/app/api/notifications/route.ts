@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server"
 
 import { requireAuthenticatedUser } from "@/lib/server-auth"
-import { deleteNotifications, listNotifications, markNotificationRead } from "@/lib/server-notification-repository"
+import { deleteNotifications, markNotificationRead } from "@/lib/server-notification-repository"
+import { getNotificationSnapshot } from "@/lib/server-notification-state"
 
 export async function GET() {
   try {
     const user = await requireAuthenticatedUser()
-    const notifications = await listNotifications(user.id)
-    return NextResponse.json({ notifications }, { headers: { "Cache-Control": "no-store" } })
+    return NextResponse.json(await getNotificationSnapshot(user.id), { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     console.error("Failed to load notifications", error)
     return NextResponse.json({ error: "Failed to load notifications" }, { status: 500 })

@@ -11,7 +11,7 @@ export function VerificationRefresh() {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") router.refresh() }, 15000)
     return () => window.clearInterval(timer)
   }, [router])
-  return <><button disabled={pending} onClick={() => startTransition(() => router.refresh())} className="mt-4 flex h-9 w-full items-center justify-center gap-2 rounded-md border text-sm disabled:opacity-50"><RefreshCw className={`size-3.5 ${pending ? "animate-spin" : ""}`} />Check status</button><button onClick={async () => {
+  return <><button disabled={pending} onClick={() => startTransition(() => router.refresh())} className="mt-4 flex h-9 w-full items-center justify-center gap-2 rounded-md border text-sm disabled:opacity-50"><RefreshCw className={`size-3.5 ${pending ? "animate-spin" : ""}`} />Refresh</button><button onClick={async () => {
     await fetch("/api/auth/logout", { method: "POST" })
     clearClientAuthSession()
     window.location.replace("/")

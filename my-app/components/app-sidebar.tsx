@@ -9,6 +9,7 @@ import {
   ChevronRight,
   LayoutDashboard,
   Map,
+  Megaphone,
   FolderCheck,
   Rows3,
   Settings2,
@@ -49,6 +50,7 @@ import { getDashboardProjectCollections, type DashboardProject } from "@/lib/pro
 import { useDashboardProjects } from "@/hooks/use-dashboard-projects"
 import { canAccessPath, type UserRole } from "@/lib/rbac"
 import { cn } from "@/lib/utils"
+import { useNotificationCenter } from "@/components/notification-center"
 
 type NavItem = {
   title: string
@@ -81,6 +83,7 @@ const groupItems: NavItem[] = [
 ]
 
 function NavList({ items }: { items: NavItem[] }) {
+  const unreadAnnouncements = useNotificationCenter()?.snapshot?.unreadAnnouncementIds.length ?? 0
   const workspace = React.useContext(WorkspaceTabsContext)
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
@@ -188,6 +191,13 @@ function NavList({ items }: { items: NavItem[] }) {
                     <Icon className="h-4 w-4" />
                   ) : null}
                   <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
+                  {item.href === "/dashboard/announcements" && unreadAnnouncements > 0 && (
+                    <span aria-label={`${unreadAnnouncements} unread announcements`}
+                      className="ml-auto rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:right-0 group-data-[collapsible=icon]:top-0">
+                      {unreadAnnouncements > 99 ? "99+" : unreadAnnouncements}
+                    </span>
+                  )}
+
                 </Link>
               </SidebarMenuButton>
             )}
@@ -300,6 +310,7 @@ export function AppSidebar({
   const isCoordinatorGroupPickerPage = coordinatorMode && (pathname === "/coordinator" || pathname === "/coordinator/student-verification" || pathname === "/coordinator/completed-projects")
   const isProjectPickerPage =
     isCoordinatorGroupPickerPage ||
+    pathname === "/dashboard/announcements" ||
     pathname === "/dashboard/project-repository" ||
     pathname === "/dashboard" ||
     pathname === "/dashboard/projects" ||
@@ -455,7 +466,12 @@ export function AppSidebar({
               ) : null}
               {coordinatorMode ? <SidebarGroup>
                 <SidebarGroupLabel className="px-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Administration</SidebarGroupLabel>
-                <SidebarGroupContent><NavList items={[{ title: "Student Verification", href: "/coordinator/student-verification", icon: UserRoundCheck }]} /></SidebarGroupContent>
+                <SidebarGroupContent>
+                  <NavList items={[
+                    { title: "Student Verification", href: "/coordinator/student-verification", icon: UserRoundCheck },
+                    { title: "Completed Projects", href: "/coordinator/completed-projects", icon: FolderCheck },
+                  ]} />
+                </SidebarGroupContent>
               </SidebarGroup> : null}
             </>
           ) : (
@@ -493,12 +509,17 @@ export function AppSidebar({
 
             </>
           )}
-          {((role === "student" && isProjectPickerPage) || isCoordinatorGroupPickerPage) && (
+          {!coordinatorMode && (role === "student" || role === "faculty") && isProjectPickerPage && (
             <SidebarGroup>
               <SidebarGroupContent>
-                <NavList items={coordinatorMode
-                  ? [{ title: "Completed Projects", href: "/coordinator/completed-projects", icon: FolderCheck }]
-                  : [{ title: "Project Repository", href: "/dashboard/project-repository", icon: BookOpen }]} />
+                <NavList items={[{ title: "Project Library", href: "/dashboard/project-repository", icon: BookOpen }]} />
+              </SidebarGroupContent>
+            </SidebarGroup>
+          )}
+          {isProjectPickerPage && (
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <NavList items={[{ title: "Announcements", href: "/dashboard/announcements", icon: Megaphone }]} />
               </SidebarGroupContent>
             </SidebarGroup>
           )}

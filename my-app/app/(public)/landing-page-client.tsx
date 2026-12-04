@@ -207,28 +207,30 @@ export function LandingPageClient({ slides }: { slides: LandingBannerSlide[] }) 
         id="hero"
         className="mx-auto grid min-h-[calc(100vh-4rem)] w-full max-w-[92rem] content-center items-start gap-6 px-4 py-8 sm:px-6 md:gap-14 md:py-16 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-center lg:px-10 xl:px-14"
       >
-        <div className="w-full max-w-3xl text-center md:pl-4 md:text-left xl:pl-6">
-          <h1 className="font-display text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl md:text-6xl">
-            <SplitText
-              parts={[
-                { text: "Track", style: { color: "var(--logo-track)" } },
-                { text: "Sphere", style: { color: "var(--logo-sphere)" } },
-              ]}
-            />
-            <ScrollReveal className="block" delay={340} yOffset={16}>
-              <span className="block text-xl text-slate-600 dark:text-slate-300 sm:text-2xl md:text-3xl">
-                Capstone & Thesis Progress Evaluation and Tracking System
-              </span>
+        <div className="contents w-full max-w-3xl text-center sm:block md:pl-4 md:text-left xl:pl-6">
+          <div className="text-center md:text-left">
+            <h1 className="font-display text-4xl leading-tight font-extrabold tracking-tight sm:text-5xl md:text-6xl">
+              <SplitText
+                parts={[
+                  { text: "Track", style: { color: "var(--logo-track)" } },
+                  { text: "Sphere", style: { color: "var(--logo-sphere)" } },
+                ]}
+              />
+              <ScrollReveal className="block" delay={340} yOffset={16}>
+                <span className="block text-xl text-slate-600 dark:text-slate-300 sm:text-2xl md:text-3xl">
+                  Capstone & Thesis Progress Evaluation and Tracking System
+                </span>
+              </ScrollReveal>
+            </h1>
+
+            <ScrollReveal className="mx-auto mt-6 max-w-md md:mx-0" delay={120}>
+              <p className="text-base text-gray-600 dark:text-slate-300 sm:text-lg">
+               Manage your capstone and thesis projects with ease through real-time tracking, smooth collaboration, and clear workflows.
+              </p>
             </ScrollReveal>
-          </h1>
+          </div>
 
-          <ScrollReveal className="mx-auto mt-6 max-w-md md:mx-0" delay={120}>
-            <p className="text-base text-gray-600 dark:text-slate-300 sm:text-lg">
-             Manage your capstone and thesis projects with ease through real-time tracking, smooth collaboration, and clear workflows.
-            </p>
-          </ScrollReveal>
-
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center md:justify-start">
+          <div className="order-3 flex flex-col gap-3 text-center sm:order-none sm:mt-8 sm:flex-row sm:justify-center md:justify-start md:text-left">
             <AnimatedContent
               className="sm:min-w-40"
               delay={0.2}
@@ -271,7 +273,7 @@ export function LandingPageClient({ slides }: { slides: LandingBannerSlide[] }) 
           </div>
         </div>
 
-        <div className="relative mx-auto w-full max-w-3xl">
+        <div className="relative order-2 mx-auto w-full max-w-3xl sm:order-none">
           <LandingBanner slides={slides} />
         </div>
 

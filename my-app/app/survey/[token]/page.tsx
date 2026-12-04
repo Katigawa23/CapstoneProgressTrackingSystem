@@ -1,4 +1,4 @@
-import { getPublicTaskSurvey } from "@/lib/server-task-survey"
+import { getPublicTaskSurvey, hasSubmittedPublicSurvey } from "@/lib/server-task-survey"
 import { isStiSurveyRespondent, isSurveyId } from "@/lib/task-survey"
 import { PublicSurveyForm } from "./survey-form"
 import { readAuthenticatedUser } from "@/lib/server-auth"
@@ -19,11 +19,17 @@ export default async function PublicSurveyPage({ params, searchParams }: {
   const path = `/survey/${token}`
   const stiPath = `${path}?respondent=sti`
   const chooseAccess = access === "sti" ? !stiUser : access === "mixed" ? !external && (mode !== "sti" || !stiUser) : false
+  const respondent = access ? stiUser : user
+  const alreadySubmitted = survey?.settings?.limitOne && respondent
+    ? await hasSubmittedPublicSurvey(token, respondent.id)
+    : false
 
   return (
     <main className="mx-auto max-w-2xl space-y-5 px-4 py-8 sm:py-12">
       <p className="text-sm font-semibold text-muted-foreground">Trachsphere</p>
-      {survey && chooseAccess ? (
+      {survey?.settings && alreadySubmitted ? (
+        <p role="status" className="whitespace-pre-wrap rounded-lg border bg-card p-5">{survey.settings.confirmation}</p>
+      ) : survey && chooseAccess ? (
         <div className="space-y-4 rounded-xl border bg-card p-5">
           <h1 className="text-2xl font-semibold">{survey.title}</h1>
           <p className="text-sm text-muted-foreground">

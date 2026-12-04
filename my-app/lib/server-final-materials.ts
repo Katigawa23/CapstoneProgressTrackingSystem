@@ -4,6 +4,7 @@ import { listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-a
 import { getDb } from "@/lib/server-db"
 import { finalProjectType, MAX_FINAL_PDF_BYTES, parseSystemUrl, type FinalProject } from "@/lib/final-materials"
 import { ensureProjectsSchema } from "@/lib/server-project-repository"
+import { createNotification } from "@/lib/server-notification-repository"
 
 type Actor = { id: string; role: string }
 type Row = Omit<FinalProject, "status"> & { status: FinalProject["status"] | null }
@@ -49,6 +50,7 @@ async function coordinatorPrograms(actor: Actor) {
 
 const coordinatorScope = `(lower(p.program) = any($2::text[])
   or ($1='tester-coordinator' and cardinality($2::text[])=0 and p.owner_user_id=$1))`
+const publishedScope = "m.status='published' and p.repository_published_at is not null"
 
 const fields = `p.id, p.project_name as title, m.type,
   extract(year from p.completed_at at time zone 'Asia/Manila')::integer as year,
@@ -58,8 +60,9 @@ export async function listFinalProjects(actor: Actor, view: "published" | "own" 
   await ensureSchema()
   const programs = view === "review" ? await coordinatorPrograms(actor) : []
   if (view === "review" && actor.role !== "faculty") return []
-  if (view !== "review" && actor.role !== "student") return []
-  const scope = view === "published" ? "m.status='published' and p.repository_published_at is not null"
+  if (view === "own" && actor.role !== "student") return []
+  if (view === "published" && actor.role !== "student" && actor.role !== "faculty") return []
+  const scope = view === "published" ? publishedScope
     : view === "own" ? "$1=any(m.student_ids)" : coordinatorScope
   const params = view === "published" ? [] : view === "own" ? [actor.id] : [actor.id, programs]
   const { rows } = await getDb().query<Row>(`
@@ -141,11 +144,33 @@ export async function submitFinalMaterials(id: string, actor: Actor, form: FormD
     throw new FinalMaterialsError("Use up to 3,000 characters for the abstract and 300 for keywords.")
   }
   const keywords = [...new Set(rawKeywords.split(",").map((keyword) => keyword.trim()).filter(Boolean))]
+  const revision = randomUUID()
   const { rowCount } = await getDb().query(`
     update project_final_materials set pdf=$3,system_url=$4,revision=$5,abstract=$6,keywords=$7,status='pending',remarks=null,reviewed_by=null
     where project_id=$1 and $2=any(student_ids) and (status is null or status='returned')
-  `, [id, actor.id, pdf, systemUrl, randomUUID(), abstract || null, keywords])
+  `, [id, actor.id, pdf, systemUrl, revision, abstract || null, keywords])
   if (!rowCount) throw new FinalMaterialsError("This submission is already under review or published.", 409)
+  try {
+    const { rows } = await getDb().query<{ recipient: string }>(`
+      select distinct u.microsoft_user_id as recipient
+      from projects p join users u on lower(u.role) in ('faculty', 'adviser')
+      where p.id=$1 and (
+        exists (select 1 from program_coordinator_assignments ca
+          join project_configuration_options o on o.id=ca.program_option_id
+          where ca.faculty_user_id=u.microsoft_user_id and lower(o.label)=lower(p.program))
+        or (u.microsoft_user_id='tester-coordinator' and p.owner_user_id=u.microsoft_user_id
+          and not exists (select 1 from program_coordinator_assignments ca
+            where ca.faculty_user_id=u.microsoft_user_id))
+      )
+    `, [id])
+    await Promise.all(rows.map(({ recipient }) => createNotification({
+      recipientUserId: recipient, actorUserId: actor.id, type: "final_materials_submitted",
+      title: "Final materials ready for review", message: "A group submitted its final project materials.",
+      href: "/coordinator/completed-projects", dedupeKey: `final-submitted:${revision}:${recipient}`,
+    })))
+  } catch (error) {
+    console.error("Could not notify coordinators about final materials", error)
+  }
 }
 
 export async function reviewFinalMaterials(id: string, actor: Actor, input: {
@@ -171,15 +196,31 @@ export async function reviewFinalMaterials(id: string, actor: Actor, input: {
     where id in (select project_id from reviewed)
   `, [actor.id, programs, id, input.revision, publish ? "published" : "returned", publish ? null : remarks])
   if (!rowCount) throw new FinalMaterialsError("This submission changed or is unavailable. Reload to see its current status.", 409)
+  try {
+    const { rows } = await getDb().query<{ recipient: string }>(`
+      select u.microsoft_user_id as recipient from project_final_materials m
+      join users u on u.microsoft_user_id=any(m.student_ids)
+      where m.project_id=$1 and u.role='student'
+    `, [id])
+    await Promise.all(rows.map(({ recipient }) => createNotification({
+      recipientUserId: recipient, actorUserId: actor.id,
+      type: publish ? "final_materials_published" : "final_materials_returned",
+      title: publish ? "Final materials approved" : "Final materials returned for revision",
+      message: publish ? "Your project is now in the Project Library." : "Open your group submission to review the coordinator’s remarks.",
+      href: "/dashboard/project-repository", dedupeKey: `final-reviewed:${input.revision}:${recipient}`,
+    })))
+  } catch (error) {
+    console.error("Could not notify students about final materials", error)
+  }
 }
 
 export async function readFinalPaper(id: string, actor: Actor) {
+  if (actor.role !== "student" && actor.role !== "faculty") return null
   await ensureSchema()
   const programs = await coordinatorPrograms(actor)
   const scope = actor.role === "student"
-    ? "(m.status='published' and p.repository_published_at is not null or $1=any(m.student_ids))"
-    : actor.role === "faculty" ? coordinatorScope : "false"
-  if (actor.role !== "student" && actor.role !== "faculty") return null
+    ? `(${publishedScope} or $1=any(m.student_ids))`
+    : `(${publishedScope} or ${coordinatorScope})`
   const { rows: [row] } = await getDb().query<{ pdf: Buffer }>(`
     select m.pdf from project_final_materials m join projects p on p.id=m.project_id
     where p.id=$3 and p.completed_at is not null and m.pdf is not null and ${scope}
