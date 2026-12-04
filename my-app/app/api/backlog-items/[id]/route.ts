@@ -224,6 +224,16 @@ export async function PATCH(
       })
     }
 
+    if (!isAdviserReview && item.assigneeId && body.status && completionLock && completionLock.status !== item.status) {
+      await createNotification({
+        recipientUserId: item.assigneeId, actorUserId: user.id, projectId: item.projectId, backlogItemId: item.id,
+        type: "task_status_updated", title: "Task status updated",
+        message: `${user.name} changed the status of “${item.title}”.`,
+        href: `/dashboard/board?taskId=${encodeURIComponent(item.id)}`,
+        dedupeKey: `task-status:${item.id}:${completionLock.updatedAt}:${item.status}:${item.assigneeId}`,
+      })
+    }
+
     if (user.role === "student" && (body.status === "inreview" || body.status === "completed")) {
       await notifyProjectAdvisers({
         projectId: item.projectId,

@@ -149,6 +149,16 @@ export async function getPublicTaskSurvey(token: string) {
   return row ? definition(row) : null
 }
 
+export async function hasSubmittedPublicSurvey(token: string, userId: string) {
+  const { rows: [row] } = await getDb().query<{ submitted: boolean }>(`
+    select exists (
+      select 1 from task_survey_responses
+      where survey_token=$1 and respondent_user_id=$2
+    ) as submitted
+  `, [token, userId])
+  return row?.submitted === true
+}
+
 function safeFileContent(type: string, bytes: Buffer) {
   if (type === "application/pdf") return bytes.subarray(0, 5).toString() === "%PDF-"
   if (type === "image/png") return bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))

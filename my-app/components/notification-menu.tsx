@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
 import { Bell, CheckCheck, ChevronRight, Loader2, Trash2 } from "lucide-react"
 
 import { Checkbox } from "@/components/ui/checkbox"
@@ -9,9 +8,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { setDashboardProject } from "@/lib/projects"
-
-type Notification = { id: string; projectId: string | null; title: string; message: string; actorName: string | null; href: string; read: boolean; createdAt: string }
+import { useNotificationCenter } from "@/components/notification-center"
 
 function getInitials(name: string) {
   return name
@@ -23,10 +20,10 @@ function getInitials(name: string) {
 }
 
 export function NotificationMenu({ disabled = false }: { disabled?: boolean }) {
-  const router = useRouter()
+  const center = useNotificationCenter()
   const [open, setOpen] = React.useState(false)
-  const [items, setItems] = React.useState<Notification[]>([])
-  const [loading, setLoading] = React.useState(false)
+  const items = center?.snapshot?.notifications ?? []
+  const loading = center?.connecting
   const [markingAllRead, setMarkingAllRead] = React.useState(false)
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
   const [pendingDelete, setPendingDelete] = React.useState<string[]>([])
@@ -40,14 +37,8 @@ export function NotificationMenu({ disabled = false }: { disabled?: boolean }) {
     setDeleting(true)
     setDeleteError("")
     try {
-      const response = await fetch("/api/notifications", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids }),
-      })
-      if (!response.ok) throw new Error("Could not delete notifications")
+      await center?.dismissNotifications(ids)
       setSelectedIds((current) => current.filter((id) => !ids.includes(id)))
-      setItems((current) => current.filter((item) => !ids.includes(item.id)))
     } catch {
       setDeleteError("Could not delete notifications. Please try again.")
     } finally {
@@ -55,75 +46,32 @@ export function NotificationMenu({ disabled = false }: { disabled?: boolean }) {
     }
   }
 
-  const unread = items.filter((item) => !item.read).length
+  const unread = center?.snapshot?.unreadNotifications ?? 0
 
-  const load = React.useCallback(async () => {
-    setLoading(true)
+  const markAllRead = async () => {
+    if (markingAllRead || !unread || !center) return
+    setMarkingAllRead(true)
+    setDeleteError("")
     try {
-      const response = await fetch("/api/notifications", { cache: "no-store" })
-      const data = await response.json()
-      if (response.ok) setItems(data.notifications ?? [])
-    } finally { setLoading(false) }
-  }, [])
-
-  React.useEffect(() => {
-    void load()
-    const timer = window.setInterval(load, 60_000)
-    return () => window.clearInterval(timer)
-  }, [load])
-
-  const markRead = async (id?: string) => {
-    if (!id && (markingAllRead || unread === 0)) return
-
-    if (!id) setMarkingAllRead(true)
-    setItems((current) => current.map((item) => !id || item.id === id ? { ...item, read: true } : item))
-    try {
-      const response = await fetch("/api/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(id ? { id } : {}),
-      })
-
-      if (!response.ok) await load()
+      await center.markRead()
+    } catch {
+      setDeleteError("Could not mark notifications as read. Please try again.")
     } finally {
-      if (!id) setMarkingAllRead(false)
+      setMarkingAllRead(false)
     }
-  }
-
-  const openNotification = (item: Notification) => {
-    if (item.projectId) {
-      setDashboardProject(item.projectId)
-    }
-
-    void markRead(item.id)
-    setOpen(false)
-
-    const destination = new URL(
-      item.href.startsWith("/") ? item.href : "/dashboard",
-      window.location.origin
-    )
-
-    if (item.projectId) {
-      destination.searchParams.set("projectId", item.projectId)
-    }
-
-    router.push(`${destination.pathname}${destination.search}${destination.hash}`)
   }
 
   return <>
-  <DropdownMenu open={open} onOpenChange={(nextOpen) => {
-    setOpen(nextOpen)
-    if (nextOpen) void load()
-  }}>
-    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Notifications" disabled={disabled} className="relative rounded-full text-slate-600 hover:text-[var(--brand-primary-fixed)] dark:text-slate-300">
-      <Bell className="h-5 w-5" />{unread ? <span className="absolute right-0 top-0 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">{unread > 9 ? "9+" : unread}</span> : null}
+  <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={unread ? `Notifications (${unread} unread)` : "Notifications"} disabled={disabled} className="relative rounded-full text-slate-600 hover:text-[var(--brand-primary-fixed)] dark:text-slate-300">
+      <Bell className="h-5 w-5" />{unread ? <span className="absolute right-0 top-0 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">{unread > 99 ? "99+" : unread}</span> : null}
     </Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-[min(420px,calc(100vw-1rem))] p-0">
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <DropdownMenuLabel className="p-0 text-sm">Notifications</DropdownMenuLabel>
         <button
           type="button"
-          onClick={() => void markRead()}
+          onClick={() => void markAllRead()}
           disabled={unread === 0 || markingAllRead}
           aria-label="Mark all notifications as read"
           title={unread === 0 ? "No unread notifications" : "Mark all notifications as read"}
@@ -169,7 +117,7 @@ export function NotificationMenu({ disabled = false }: { disabled?: boolean }) {
           return <div key={item.id} className={`flex items-center gap-2 border-b pl-4 transition-colors hover:bg-muted/60 ${selectedIds.includes(item.id) ? "bg-accent" : item.read ? "" : "bg-blue-500/5"}`}>
           <Checkbox aria-label={`Select ${item.title}`} checked={selectedIds.includes(item.id)}
             onCheckedChange={(checked) => setSelectedIds((current) => checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />
-          <button type="button" onClick={() => openNotification(item)} className="group block min-w-0 flex-1 py-3 pl-2 pr-4 text-left">
+          <button type="button" onClick={() => { setOpen(false); center?.openNotification(item) }} className="group block min-w-0 flex-1 py-3 pl-2 pr-4 text-left">
             <div className="flex items-center gap-3">
               <Avatar name={source} className="h-10 w-10 shrink-0">
                 <AvatarFallback className="bg-[var(--brand-primary-fixed)] text-xs font-semibold text-white">{getInitials(source)}</AvatarFallback>
@@ -187,7 +135,7 @@ export function NotificationMenu({ disabled = false }: { disabled?: boolean }) {
             </div>
           </button>
           </div>
-        }) : <p className="px-3 py-8 text-center text-xs text-muted-foreground">No notifications yet.</p>}
+        }) : <p className="px-3 py-8 text-center text-xs text-muted-foreground">{center?.snapshot ? "No notifications yet." : "Connecting to notifications…"}</p>}
       </div>
     </DropdownMenuContent>
   </DropdownMenu>

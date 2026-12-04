@@ -5,6 +5,8 @@ import Link from "next/link"
 import { capstonePhase, capstonePhaseLabels, isCapstoneProject } from "@/lib/capstone-calendar"
 import { readAuthenticatedUser } from "@/lib/server-auth"
 import { listCapstoneSchedules } from "@/lib/server-capstone-phases"
+import { loadRoadmapTasks } from "@/lib/server-roadmap-tasks"
+import { isAssignedCoordinator } from "@/lib/server-coordinator-assignments"
 import { getSelectedProjectData } from "../data"
 
 import { RoadmapTaskData } from "./roadmap-task-data"
@@ -19,7 +21,7 @@ export default async function RoadmapPage({ searchParams }: {
   }
 
   const params = await searchParams
-  const { selectedProject, items } = await getSelectedProjectData(params.projectId)
+  const { selectedProject } = await getSelectedProjectData(params.projectId, { includeItems: false })
 
   if (!selectedProject) {
     return (
@@ -38,6 +40,10 @@ export default async function RoadmapPage({ searchParams }: {
     ? params.phase
     : currentPhase === "capstone2" ? "capstone2" : "capstone1"
   const isUpcoming = isCapstone && phase === "capstone2" && !schedule?.resumedAt
+  const [items, coordinator] = await Promise.all([
+    isUpcoming ? [] : loadRoadmapTasks(selectedProject.id, user.id),
+    !isUpcoming && (user.id === "tester-coordinator" || (user.role === "faculty" && isAssignedCoordinator(user.id))),
+  ])
   return (
     <WorkspaceTab path="/dashboard/roadmap" projectId={selectedProject?.id ?? null}>
       <div className="h-full overflow-y-auto pb-8 pr-1">
@@ -74,7 +80,8 @@ export default async function RoadmapPage({ searchParams }: {
               Capstone 2 progress will appear here once the coordinator starts that phase.
             </p>
           ) : (
-            <RoadmapTaskData project={selectedProject} initialItems={items} schedule={schedule} phase={phase} />
+            <RoadmapTaskData key={selectedProject.id} project={selectedProject} initialItems={items}
+              schedule={schedule} phase={phase} boardPath={coordinator ? "/coordinator/board" : "/dashboard/board"} />
           )}
         </div>
       </div>

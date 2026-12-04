@@ -17,6 +17,38 @@ import {
   listBacklogComments,
 } from "@backend/repositories/comments-repository"
 import { saveMicrosoftAccountLogin } from "@backend/repositories/users-repository"
+import { getBacklogCompletionLock } from "@backend/repositories/tasks-repository"
+import { createNotification } from "@/lib/server-notification-repository"
+
+async function notifyCommentRecipients(comment: NonNullable<Awaited<ReturnType<typeof createBacklogComment>>>, actorId: string) {
+  try {
+    const task = await getBacklogCompletionLock(comment.backlogItemId)
+    if (!task) return
+    const recipients = new Set<string>()
+    if (task.assigneeId) recipients.add(task.assigneeId)
+    if (comment.replyToCommentId) {
+      const { rows: [parent] } = await getDb().query<{ author_user_id: string | null }>(
+        "select author_user_id from comments where id=$1 and backlog_item_id=$2",
+        [comment.replyToCommentId, comment.backlogItemId],
+      )
+      if (parent?.author_user_id) recipients.add(parent.author_user_id)
+    }
+    recipients.delete(actorId)
+    await Promise.all([...recipients].map(async (recipientUserId) => {
+      if (!await canAccessTask(comment.backlogItemId, recipientUserId)) return
+      await createNotification({
+        recipientUserId, actorUserId: actorId, projectId: task.projectId, backlogItemId: comment.backlogItemId,
+        type: comment.replyToCommentId ? "comment_reply" : "task_comment",
+        title: comment.replyToCommentId ? "New reply on a task" : "New task comment",
+        message: comment.body.slice(0, 160) || "An attachment was shared in the task discussion.",
+        href: `/dashboard/board?taskId=${encodeURIComponent(comment.backlogItemId)}`,
+        dedupeKey: `task-comment:${comment.id}:${recipientUserId}`,
+      })
+    }))
+  } catch (error) {
+    console.error("Could not notify task comment recipients", error)
+  }
+}
 
 export async function GET(
   _request: Request,
@@ -132,6 +164,7 @@ export async function POST(
 
     revalidateTag("backlog-comments", "max")
     revalidateTag("backlog-items", "max")
+    if (getPreferredStorageMode() !== "file") await notifyCommentRecipients(comment, user.id)
 
     return NextResponse.json({ comment }, { status: 201 })
   } catch (error) {

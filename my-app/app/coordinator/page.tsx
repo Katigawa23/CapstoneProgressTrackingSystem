@@ -3,7 +3,7 @@
 import { useCallback, useContext, useEffect, useState } from "react"
 import { OpenProjectCreationContext } from "@/app/(dashboard)/dashboard/layout-client"
 import { useRouter } from "next/navigation"
-import { Archive, MoreHorizontal, Search } from "lucide-react"
+import { Archive, Check, ChevronDown, ChevronUp, FolderCheck, Layers, MoreHorizontal, Pause, Play, Plus, Search, X } from "lucide-react"
 
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -181,6 +181,13 @@ export default function CoordinatorPage() {
   }
   const selectableGroups = bulkAction ? filteredGroups : visibleGroups.filter(canComplete)
   const selectedGroups = selectableGroups.filter(({ id }) => selected.includes(id))
+  const allSelected = selectableGroups.length > 0 && selectedGroups.length === selectableGroups.length
+  const selecting = selectedGroups.length > 0
+  const BulkActionIcon = bulkAction === "end-capstone-1" ? Pause : bulkAction === "start-capstone-2" ? Play : FolderCheck
+
+  function toggleGroupSelection(id: string) {
+    setSelected((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id])
+  }
 
   function showPhaseDialog(groups: DashboardProject[], action: CapstoneAction) {
     setPhaseError("")
@@ -205,13 +212,19 @@ export default function CoordinatorPage() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
+        {selectableGroups.some(({ id }) => id === group.id) && (
+          <DropdownMenuItem onSelect={() => toggleGroupSelection(group.id)}>
+            {selected.includes(group.id) ? <><X aria-hidden="true" />Deselect group</> : <><Check aria-hidden="true" />Select group</>}
+          </DropdownMenuItem>
+        )}
         {canComplete(group) && (
           <DropdownMenuItem onSelect={() => {
             setCompletionError("")
             setPendingCompletion([group])
-          }}>Mark as Completed</DropdownMenuItem>
+          }}><FolderCheck aria-hidden="true" />Mark as Completed</DropdownMenuItem>
         )}
         {action ? <DropdownMenuItem onSelect={() => showPhaseDialog([group], action)}>
+          {action === "end-capstone-1" ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
           Manage Capstone phase
         </DropdownMenuItem> : null}
         <DropdownMenuItem disabled={archiving || Boolean(group.completedAt)} onSelect={() => setPendingArchive(group)}>
@@ -257,6 +270,7 @@ export default function CoordinatorPage() {
               }}
               onClick={openProjectCreation}
             >
+              <Plus aria-hidden="true" />
               Create
             </Button> : null}
             <div className="relative min-w-0 flex-1 sm:w-64">
@@ -274,6 +288,7 @@ export default function CoordinatorPage() {
         {(groups.some(({ projectType }) => isCapstoneProject(projectType)) || selectableGroups.length > 0) ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {groups.some(({ projectType }) => isCapstoneProject(projectType)) && <label className="flex flex-wrap items-center gap-2 text-sm">
+              <Layers className="size-4 text-muted-foreground" aria-hidden="true" />
               Capstone phase
               <select value={phaseFilter} onChange={(event) => {
                 setPhaseFilter(event.target.value as typeof phaseFilter)
@@ -285,12 +300,15 @@ export default function CoordinatorPage() {
             </label>}
             {selectableGroups.length > 0 ? <>
               <Button type="button" size="sm" variant="outline" onClick={() => setSelected(
-                selectedGroups.length === selectableGroups.length ? [] : selectableGroups.map(({ id }) => id)
-              )}>{selectedGroups.length === selectableGroups.length ? "Clear selection" : "Select all shown"}</Button>
+                allSelected ? [] : selectableGroups.map(({ id }) => id)
+              )}>
+                {allSelected ? <><X aria-hidden="true" />Clear selection</> : <><Check aria-hidden="true" />Select all</>}
+              </Button>
               <Button type="button" size="sm" disabled={!selectedGroups.length} onClick={() => {
                 if (bulkAction) showPhaseDialog(selectedGroups, bulkAction)
                 else { setCompletionError(""); setPendingCompletion(selectedGroups) }
               }}>
+                <BulkActionIcon aria-hidden="true" />
                 {bulkAction ? actionLabels[bulkAction] : "Mark as Completed"} ({selectedGroups.length})
               </Button>
             </> : null}
@@ -313,9 +331,11 @@ export default function CoordinatorPage() {
             <button
               type="button"
               onClick={() => { setSelected([]); setShowAllGroups((current) => !current) }}
-              className="text-sm font-medium text-[var(--brand-primary-fixed)] hover:text-[var(--brand-hover)] dark:text-[var(--brand-link)]"
+              aria-expanded={showAllGroups}
+              className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-[var(--brand-primary-fixed)] hover:text-[var(--brand-hover)] dark:text-[var(--brand-link)]"
             >
               {showAllGroups ? "Show less" : "View all groups"}
+              {showAllGroups ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
             </button>
           ) : null}
         </div>
@@ -326,49 +346,56 @@ export default function CoordinatorPage() {
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {visibleGroups.map((group) => (
-              <Card
-                key={group.id}
-                className="relative flex min-h-[160px] w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-none border-border/60 bg-card pt-0 shadow-sm transition hover:border-primary/40 hover:shadow-md dark:border-[var(--border)] dark:bg-[var(--card)]"
-                onClick={() => {
-                  setDashboardProject(group.id)
-                  router.push("/coordinator/board")
-                }}
-              >
-                <div className="absolute inset-y-0 left-0 w-1.5 bg-[var(--brand-primary-fixed)]" />
-                {(bulkAction || canComplete(group)) ? <label className="absolute right-12 top-2 grid size-8 cursor-pointer place-items-center" onClick={(event) => event.stopPropagation()}>
-                  <input type="checkbox" className="size-4 accent-primary" aria-label={`Select ${group.name}`}
-                    checked={selected.includes(group.id)} onChange={(event) => {
-                      const checked = event.target.checked
-                      setSelected((ids) => checked ? [...ids, group.id] : ids.filter((id) => id !== group.id))
+            {visibleGroups.map((group) => {
+              const eligible = Boolean(bulkAction) || canComplete(group)
+              const isSelected = eligible && selected.includes(group.id)
+              return (
+                <Card
+                  key={group.id}
+                  className={`relative flex min-h-[160px] w-full min-w-0 flex-col overflow-hidden rounded-none pt-0 shadow-sm transition ${isSelected
+                    ? "border-[var(--brand-primary-fixed)] bg-accent/60 ring-2 ring-[var(--brand-primary-fixed)]"
+                    : "border-border/60 bg-card hover:border-primary/40 hover:shadow-md dark:border-[var(--border)] dark:bg-[var(--card)]"}`}
+                >
+                  <button type="button" title={group.name} disabled={selecting && !eligible}
+                    aria-label={`${selecting ? isSelected ? "Deselect" : "Select" : "Open"} ${group.name}`}
+                    aria-pressed={selecting && eligible ? isSelected : undefined}
+                    className="absolute inset-0 z-10 cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default"
+                    onClick={() => {
+                      if (selecting) toggleGroupSelection(group.id)
+                      else {
+                        setDashboardProject(group.id)
+                        router.push("/coordinator/board")
+                      }
                     }} />
-                </label> : null}
-                {groupMenu(group, "absolute right-2 top-2")}
-                <CardHeader className="flex min-w-0 flex-1 flex-col items-stretch px-5 pb-3 pt-4">
-                  <p className="pr-14 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-400">
-                    {getGroupCode(group, groups.indexOf(group))}
-                  </p>
-                  <CardTitle
-                    className="w-full min-w-0 truncate font-display text-base font-semibold leading-snug"
-                    title={group.name}
-                  >
-                    {group.name}
-                  </CardTitle>
-                  <p className="text-xs text-slate-500 dark:text-slate-300">
-                    {group.completedAt ? "Completed" : groupPhaseLabel(group.id) ?? (group.projectType || "No group type")}
-                  </p>
-                  <div className="mt-auto flex items-center justify-end pt-3">
-                    {[...group.advisers, ...group.members].slice(0, 4).map((person, personIndex) => (
-                      <Avatar name={person} userId={personIndex < group.advisers.length ? (person === group.ownerName ? group.ownerUserId : undefined) : group.memberUserIds.length === group.members.length ? group.memberUserIds[personIndex - group.advisers.length] : undefined} key={`${group.id}-${person}-${personIndex}`} className={`size-7 border-2 border-white dark:border-[var(--card)] ${personIndex ? "-ml-2" : ""}`}>
-                        <AvatarFallback className="bg-[var(--brand-primary-fixed)] text-[10px] text-white">
-                          {getInitials(person)}
-                        </AvatarFallback>
-                      </Avatar>
-                    ))}
-                  </div>
-                </CardHeader>
-              </Card>
-            ))}
+                  <div className="absolute inset-y-0 left-0 w-1.5 bg-[var(--brand-primary-fixed)]" />
+                  {isSelected && <span className="absolute right-12 top-4 grid size-5 place-items-center rounded-full bg-[var(--brand-primary-fixed)] text-white" aria-hidden="true"><Check className="size-3.5" /></span>}
+                  {groupMenu(group, "absolute right-2 top-2 z-20")}
+                  <CardHeader className="flex min-w-0 flex-1 flex-col items-stretch px-5 pb-3 pt-4">
+                    <p className="pr-14 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-400">
+                      {getGroupCode(group, groups.indexOf(group))}
+                    </p>
+                    <CardTitle
+                      className="w-full min-w-0 truncate font-display text-base font-semibold leading-snug"
+                      title={group.name}
+                    >
+                      {group.name}
+                    </CardTitle>
+                    <p className="text-xs text-slate-500 dark:text-slate-300">
+                      {group.completedAt ? "Completed" : groupPhaseLabel(group.id) ?? (group.projectType || "No group type")}
+                    </p>
+                    <div className="mt-auto flex items-center justify-end pt-3">
+                      {[...group.advisers, ...group.members].slice(0, 4).map((person, personIndex) => (
+                        <Avatar name={person} userId={personIndex < group.advisers.length ? (person === group.ownerName ? group.ownerUserId : undefined) : group.memberUserIds.length === group.members.length ? group.memberUserIds[personIndex - group.advisers.length] : undefined} key={`${group.id}-${person}-${personIndex}`} className={`size-7 border-2 border-white dark:border-[var(--card)] ${personIndex ? "-ml-2" : ""}`}>
+                          <AvatarFallback className="bg-[var(--brand-primary-fixed)] text-[10px] text-white">
+                            {getInitials(person)}
+                          </AvatarFallback>
+                        </Avatar>
+                      ))}
+                    </div>
+                  </CardHeader>
+                </Card>
+              )
+            })}
           </div>
         )}
       </section>
@@ -441,7 +468,7 @@ export default function CoordinatorPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Mark {pendingCompletion?.length === 1 ? pendingCompletion[0].name : (pendingCompletion?.length ?? 0) + " groups"} as completed?</AlertDialogTitle>
             <AlertDialogDescription>
-              The selected groups can submit their final materials from Project Repository after you confirm.
+              The selected groups can submit their final materials from Project Library after you confirm.
             </AlertDialogDescription>
           </AlertDialogHeader>
           {pendingCompletion && pendingCompletion.length > 1 && (
