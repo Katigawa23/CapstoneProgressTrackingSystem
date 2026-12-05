@@ -184,7 +184,7 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
   const hasCapstoneGroups = programGroups.some(({ projectType }) => isCapstoneProject(projectType))
   const filteredGroups = programGroups.filter((group) =>
     (phaseFilter === "all" || phases[group.id]?.phase === phaseFilter) &&
-    (!normalizedSearch || [group.name, group.projectType, group.program, group.yearLevel]
+    (!normalizedSearch || [group.name, group.groupTypeLabel ?? "", group.projectType, group.program, group.yearLevel]
       .some((value) => value.toLowerCase().includes(normalizedSearch))))
   const showFilteredCards = phaseFilter !== "all" || showAllGroups
   const visibleGroups = showFilteredCards ? filteredGroups : filteredGroups.slice(0, 4)
@@ -418,7 +418,7 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
                       {group.name}
                     </CardTitle>
                     <p className="text-xs text-slate-500 dark:text-slate-300">
-                      {group.completedAt ? "Completed" : groupPhaseLabel(group.id) ?? (group.projectType || "No group type")}
+                      {group.completedAt ? "Completed" : [group.groupTypeLabel, groupPhaseLabel(group.id)].filter(Boolean).join(" ? ") || group.projectType || "No group type"}
                     </p>
                     <div className="mt-auto flex items-center justify-end pt-3">
                       {[...group.advisers, ...group.members].slice(0, 4).map((person, personIndex) => (
@@ -457,7 +457,7 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
                   <Avatar className="size-8 rounded-md"><AvatarFallback className="rounded-md bg-[var(--brand-primary-fixed)] text-[10px] text-white">{getInitials(group.name)}</AvatarFallback></Avatar>
                   <div className="min-w-0">
                     <p className="text-sm font-medium [overflow-wrap:anywhere]">{group.name}</p>
-                    <p className="text-xs text-muted-foreground">{getGroupCode(group, index + 4)} - {group.completedAt ? "Completed" : groupPhaseLabel(group.id) ?? group.projectType}</p>
+                    <p className="text-xs text-muted-foreground">{getGroupCode(group, index + 4)} - {group.completedAt ? "Completed" : [group.groupTypeLabel, groupPhaseLabel(group.id)].filter(Boolean).join(" ? ") || group.projectType}</p>
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">Created {new Date(group.createdAt).toLocaleDateString()}</p>

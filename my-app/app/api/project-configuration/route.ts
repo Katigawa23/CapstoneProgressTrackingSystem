@@ -8,7 +8,7 @@ import {
   type ProjectConfigurationCategory,
   updateProjectConfigurationOption,
 } from "@/lib/server-project-configuration"
-import { PROJECT_METADATA_MAX_LENGTH } from "@/lib/projects"
+import { isProgramGroupType, PROJECT_METADATA_MAX_LENGTH, type ProgramGroupTypeOption } from "@/lib/projects"
 import { listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-assignments"
 
 const categories = new Set<ProjectConfigurationCategory>([
@@ -24,6 +24,26 @@ function isDuplicateError(error: unknown) {
 
 function isForeignKeyError(error: unknown) {
   return typeof error === "object" && error !== null && "code" in error && error.code === "23503"
+}
+
+function readProgramGroupTypes(value: unknown) {
+  if (!Array.isArray(value) || !value.length || value.length > 30) return null
+  const options: ProgramGroupTypeOption[] = []
+  const labels = new Set<string>()
+  for (const item of value) {
+    const label = typeof item?.label === "string" ? item.label.trim() : ""
+    const key = label.toLowerCase()
+    const workflow = item?.workflow
+    if (!label || label.length > PROJECT_METADATA_MAX_LENGTH || /[\u0000-\u001f\u007f]/.test(label) ||
+        ["other", "__other__"].includes(key) || labels.has(key) || !isProgramGroupType(workflow)) return null
+    const reserved = ["Capstone", "Thesis", "Research"].find((type) => type.toLowerCase() === key)
+    if (reserved && reserved !== workflow) return null
+    labels.add(key)
+    const requiresResearchApproach = item.requiresResearchApproach
+    if (requiresResearchApproach !== undefined && typeof requiresResearchApproach !== "boolean") return null
+    options.push({ label, workflow, requiresResearchApproach })
+  }
+  return options
 }
 
 export async function GET() {
@@ -48,12 +68,16 @@ export async function POST(request: Request) {
   try {
     const user = await requireAuthenticatedUser()
     if (user.id !== "tester-admin") return NextResponse.json({ error: "Superadmin access is required." }, { status: 403 })
-    const body = (await request.json()) as { category?: ProjectConfigurationCategory; label?: string }
+    const body = (await request.json()) as { category?: ProjectConfigurationCategory; label?: string; programGroupTypes?: unknown }
     const label = body.label?.trim() ?? ""
     if (!body.category || !categories.has(body.category) || !label || label.length > PROJECT_METADATA_MAX_LENGTH) {
       return NextResponse.json({ error: "A valid category and label are required." }, { status: 400 })
     }
-    const option = await createProjectConfigurationOption(body.category, label)
+    const programGroupTypes = readProgramGroupTypes(body.programGroupTypes)
+    if (body.category === "program" && !programGroupTypes) {
+      return NextResponse.json({ error: "Enter at least one unique group type with a valid workflow." }, { status: 400 })
+    }
+    const option = await createProjectConfigurationOption(body.category, label, body.category === "program" ? programGroupTypes : null)
     return NextResponse.json({ option }, { status: 201 })
   } catch (error) {
     if (isDuplicateError(error)) return NextResponse.json({ error: "This option already exists." }, { status: 409 })
@@ -66,12 +90,16 @@ export async function PATCH(request: Request) {
   try {
     const user = await requireAuthenticatedUser()
     if (user.id !== "tester-admin") return NextResponse.json({ error: "Superadmin access is required." }, { status: 403 })
-    const body = (await request.json()) as { id?: string; label?: string }
+    const body = (await request.json()) as { id?: string; label?: string; programGroupTypes?: unknown }
     const label = body.label?.trim() ?? ""
     if (!body.id || !label || label.length > PROJECT_METADATA_MAX_LENGTH) {
       return NextResponse.json({ error: "A valid option and label are required." }, { status: 400 })
     }
-    const option = await updateProjectConfigurationOption(body.id, label)
+    const programGroupTypes = readProgramGroupTypes(body.programGroupTypes)
+    if (body.programGroupTypes !== undefined && !programGroupTypes) {
+      return NextResponse.json({ error: "Enter at least one unique group type with a valid workflow." }, { status: 400 })
+    }
+    const option = await updateProjectConfigurationOption(body.id, label, programGroupTypes)
     if (!option) return NextResponse.json({ error: "Option not found." }, { status: 404 })
     return NextResponse.json({ option })
   } catch (error) {
@@ -91,7 +119,7 @@ export async function DELETE(request: Request) {
     if (!deleted) return NextResponse.json({ error: "Option not found." }, { status: 404 })
     return NextResponse.json({ success: true })
   } catch (error) {
-    if (isForeignKeyError(error)) return NextResponse.json({ error: "Remove the assigned coordinator before deleting this program." }, { status: 409 })
+    if (isForeignKeyError(error)) return NextResponse.json({ error: "Remove this program’s coordinator assignment in Coordinator Management, then try again." }, { status: 409 })
     console.error("Failed to delete project configuration option", error)
     return NextResponse.json({ error: "Failed to delete option." }, { status: 500 })
   }

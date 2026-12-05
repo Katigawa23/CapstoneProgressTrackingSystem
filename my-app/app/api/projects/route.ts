@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
-import { getCoordinatorGroupType, isCapstoneProject } from "@/lib/capstone-calendar"
+import { isCapstoneProject } from "@/lib/capstone-calendar"
+import { getProgramGroupTypes } from "@/lib/server-project-configuration"
 import { canAssignStudentsToProgram } from "@/lib/server-student-program-access"
 import { getDb } from "@/lib/server-db"
 import { revalidateTag } from "next/cache"
@@ -11,6 +12,7 @@ import {
   PROJECT_TITLE_MAX_LENGTH,
   isResearchApproach,
   isThesisGroupType,
+  getProgramOptionWorkflow,
 } from "@/lib/projects"
 import { canCreateProject, isUserRole } from "@/lib/rbac"
 import { isAssignedCoordinator, listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-assignments"
@@ -113,9 +115,23 @@ export async function POST(request: Request) {
       }
       if (assignedProgram) program = assignedProgram
     }
-    const projectType = user.role === "faculty"
-      ? getCoordinatorGroupType(program)
-      : typeof body.projectType === "string" ? body.projectType.trim() : ""
+    const selectedGroupType = typeof body.projectType === "string" ? body.projectType.trim() : ""
+    let projectType = selectedGroupType
+    let groupTypeLabel: string | undefined
+    let configuredResearchApproachRequirement: boolean | undefined
+    if (user.role === "faculty" && program) {
+      const allowedTypes = await getProgramGroupTypes(program)
+      if (!allowedTypes.length) {
+        return NextResponse.json({ error: "Ask the administrator to configure group types for this program." }, { status: 400 })
+      }
+      const option = allowedTypes.find(({ label }) => label === selectedGroupType)
+      if (!option) {
+        return NextResponse.json({ error: "Select an allowed group type for this program." }, { status: 400 })
+      }
+      projectType = getProgramOptionWorkflow(option)
+      groupTypeLabel = option.label === projectType ? undefined : option.label
+      configuredResearchApproachRequirement = option.requiresResearchApproach
+    }
     const yearLevel = isCapstoneProject(projectType) ? "3rd Year"
       : typeof body.yearLevel === "string" ? body.yearLevel.trim() : ""
     const members = Array.isArray(body.members)
@@ -194,10 +210,10 @@ export async function POST(request: Request) {
     if (!projectType) {
       return NextResponse.json({ error: "Project type is required" }, { status: 400 })
     }
-    const isThesis = isThesisGroupType(projectType)
+    const requiresResearchApproach = configuredResearchApproachRequirement ?? isThesisGroupType(projectType)
     const researchApproach = isResearchApproach(body.researchApproach) ? body.researchApproach : undefined
-    if (isThesis && !researchApproach) {
-      return NextResponse.json({ error: "Choose a research approach for the thesis group." }, { status: 400 })
+    if (requiresResearchApproach && !researchApproach) {
+      return NextResponse.json({ error: "Choose a research approach for this group type." }, { status: 400 })
     }
 
     if (!syTerm) {
@@ -231,7 +247,8 @@ export async function POST(request: Request) {
       yearLevel: yearLevel.slice(0, PROJECT_METADATA_MAX_LENGTH),
       syTerm: syTerm.slice(0, PROJECT_METADATA_MAX_LENGTH),
       projectType: projectType.slice(0, PROJECT_METADATA_MAX_LENGTH),
-      researchApproach: isThesis ? researchApproach : undefined,
+      groupTypeLabel,
+      researchApproach: requiresResearchApproach ? researchApproach : undefined,
     }, user.id, requestId)
 
     revalidateProjectData()

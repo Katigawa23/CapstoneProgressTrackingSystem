@@ -193,7 +193,7 @@ function NavList({ items }: { items: NavItem[] }) {
                 <Link
                   href={item.href}
                   onClick={closeOnSelection}
-                  prefetch={isWorkspaceTab(item.href) ? false : undefined}
+                  prefetch={isWorkspaceTab(item.href) || item.href === "/dashboard/system-configuration" ? false : undefined}
                   onNavigate={(event) => { if (workspace?.navigate(item.href)) event.preventDefault() }}
                   className="flex items-center gap-2"
                   target={item.external ? "_blank" : undefined}
@@ -308,7 +308,6 @@ export function AppSidebar({
     initialTeam,
     createProjectOpen,
     initialCreateProgram,
-    coordinatorMode,
     setCreateProjectOpen,
   })
   const limitRecentProjects = coordinatorMode || role === "faculty" || role === "admin"
@@ -348,6 +347,7 @@ export function AppSidebar({
     <>
       {isSuperAdmin && adminAccountOpen ? <AdminAccountDialog onClose={() => setAdminAccountOpen(false)} /> : null}
       <CreateProjectDialog
+        activeProgram={initialCreateProgram}
         adviserOptions={adviserOptions}
         adviserOptionsError={adviserOptionsError}
         adviserOptionsLoading={adviserOptionsLoading}
