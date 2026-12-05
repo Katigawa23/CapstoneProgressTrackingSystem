@@ -228,7 +228,8 @@ export function NotificationCenter({ children, enabled }: { children: ReactNode;
     const destination = new URL(item.href.startsWith("/") && !item.href.startsWith("//") ? item.href : "/dashboard", window.location.origin)
     if (destination.origin !== window.location.origin) return
     if (!item.read) void markRead(item.id).catch(() => {})
-    if (item.projectId) {
+    const opensFailedProject = destination.pathname.startsWith("/dashboard/failed-projects/")
+    if (item.projectId && !opensFailedProject) {
       setDashboardProject(item.projectId)
       destination.searchParams.set("projectId", item.projectId)
     }

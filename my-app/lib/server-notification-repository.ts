@@ -190,8 +190,8 @@ export async function listNotifications(userId: string, checkDueTasks = true) {
      from notifications n
      left join users actor on actor.microsoft_user_id = n.actor_user_id
      where n.recipient_user_id = $1 and n.dismissed_at is null and (
-       not n.is_read or n.id in (
-         select id from notifications where recipient_user_id=$1 and dismissed_at is null and is_read
+       n.type = 'project_failed' or not n.is_read or n.id in (
+         select id from notifications where recipient_user_id=$1 and dismissed_at is null and is_read and type <> 'project_failed'
          order by created_at desc,id desc limit 50
        )
      )
