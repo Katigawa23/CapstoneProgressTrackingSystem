@@ -80,6 +80,7 @@ export type DashboardProject = {
   createdAt: string
   archivedAt?: string
   archivedBy?: string
+  failureRemarks?: string
 }
 
 export type ProjectMemberAccessInput = {
@@ -235,6 +236,7 @@ function normalizeArchivedProject(project: unknown): DashboardArchivedProject | 
   return {
     ...normalizedProject,
     archivedAt: normalizeProjectCreatedAt(candidate.archivedAt),
+    failureRemarks: typeof candidate.failureRemarks === "string" ? candidate.failureRemarks : undefined,
     archivedBy:
       typeof candidate.archivedBy === "string" && candidate.archivedBy.trim()
         ? candidate.archivedBy.trim()

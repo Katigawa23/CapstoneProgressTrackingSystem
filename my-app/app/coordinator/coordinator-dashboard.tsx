@@ -41,6 +41,8 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
   const [pendingArchive, setPendingArchive] = useState<DashboardProject | null>(null)
   const [archiving, setArchiving] = useState(false)
   const [archiveError, setArchiveError] = useState("")
+  const [failureRemarks, setFailureRemarks] = useState("")
+  const [pendingFailure, setPendingFailure] = useState<DashboardProject | null>(null)
   const [phases, setPhases] = useState<Record<string, GroupPhase>>({})
   const [phaseFilter, setPhaseFilter] = useState<CapstonePhase | "all">("all")
   const [selected, setSelected] = useState<string[]>([])
@@ -137,16 +139,20 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
     }
   }
 
-  async function archiveGroup(group: DashboardProject) {
+  async function archiveGroup(group: DashboardProject, remarks?: string) {
     setArchiving(true)
     setArchiveError("")
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(group.id)}/archive`, { method: "POST" })
+      const response = await fetch(`/api/projects/${encodeURIComponent(group.id)}/archive`, {
+        method: "POST",
+        ...(remarks ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "fail", remarks }) } : {}),
+      })
       if (!response.ok) {
         const data = await response.json().catch(() => null) as { error?: string } | null
         throw new Error(data?.error || "Could not archive the group.")
       }
       setGroups((current) => current.filter(({ id }) => id !== group.id))
+      setPendingFailure(null)
       await refreshDashboardProjects().catch(() => undefined)
     } catch (error) {
       setArchiveError(error instanceof Error ? error.message : "Could not archive the group.")
@@ -238,6 +244,13 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
         <DropdownMenuItem disabled={archiving || Boolean(group.completedAt)} onSelect={() => setPendingArchive(group)}>
           <Archive className="size-4" />
           Archive group
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={archiving || Boolean(group.completedAt)} onSelect={() => {
+          setFailureRemarks("")
+          setArchiveError("")
+          setPendingFailure(group)
+        }}>
+          <X aria-hidden="true" /> Mark as Failed
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -522,6 +535,28 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
             <AlertDialogAction onClick={() => {
               if (pendingArchive) void archiveGroup(pendingArchive)
             }}>Archive group</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={pendingFailure !== null} onOpenChange={(open) => {
+        if (!open && !archiving) setPendingFailure(null)
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Mark {pendingFailure?.name} as failed?</AlertDialogTitle>
+            <AlertDialogDescription>The project will move to Failed Projects in Archive.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <label className="grid gap-1.5 text-sm">Failure remarks
+            <textarea className="min-h-24 rounded-md border bg-background px-3 py-2" required maxLength={1000}
+              value={failureRemarks} disabled={archiving} onChange={(event) => setFailureRemarks(event.target.value)} />
+          </label>
+          {archiveError ? <p role="alert" className="text-sm text-destructive">{archiveError}</p> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={archiving}>Cancel</AlertDialogCancel>
+            <Button type="button" variant="destructive" disabled={archiving || !failureRemarks.trim()}
+              onClick={() => { if (pendingFailure) void archiveGroup(pendingFailure, failureRemarks.trim()) }}>
+              {archiving ? "Saving…" : "Mark as Failed"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

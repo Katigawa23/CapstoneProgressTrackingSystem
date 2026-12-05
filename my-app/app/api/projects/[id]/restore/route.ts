@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache"
 import { NextResponse } from "next/server"
 
 import { requireAuthenticatedUser } from "@/lib/server-auth"
+import { listCoordinatorArchivePrograms } from "@/lib/server-coordinator-assignments"
 import {
   ArchivedProjectRestoreConflictError,
   restoreArchivedProject,
@@ -10,7 +11,8 @@ import {
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const user = await requireAuthenticatedUser()
-    if (user.id !== "tester-coordinator") {
+    const programs = await listCoordinatorArchivePrograms(user)
+    if (!programs.length) {
       return NextResponse.json({ error: "Coordinator access is required." }, { status: 403 })
     }
 
@@ -18,6 +20,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const body = (await request.json().catch(() => ({}))) as { transferMemberUserIds?: string[] }
     const project = await restoreArchivedProject(
       id,
+      programs,
       Array.isArray(body.transferMemberUserIds) ? body.transferMemberUserIds : []
     )
     if (!project) return NextResponse.json({ error: "Archived project not found" }, { status: 404 })
@@ -26,6 +29,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json({ project })
   } catch (error) {
     if (error instanceof ArchivedProjectRestoreConflictError) {
+      if (error.outsideProgramScope) return NextResponse.json({ error: error.message }, { status: 409 })
       return NextResponse.json(
         {
           error: error.message,

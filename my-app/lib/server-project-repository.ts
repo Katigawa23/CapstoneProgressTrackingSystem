@@ -44,6 +44,7 @@ type ProjectRecord = {
   archived_at?: string | null
   archived_by_user_id?: string | null
   archived_by_name?: string | null
+  failure_remarks?: string | null
 }
 
 type ProjectStarredPreferenceRecord = {
@@ -163,6 +164,7 @@ function normalizeRawProjectRecord(record: RawProjectRecord): ProjectRecord {
     archived_at: typeof record.archived_at === "string" ? record.archived_at : null,
     archived_by_user_id:
       typeof record.archived_by_user_id === "string" ? record.archived_by_user_id : null,
+    failure_remarks: typeof record.failure_remarks === "string" ? record.failure_remarks : null,
     created_at:
       typeof record.created_at === "string"
         ? record.created_at
@@ -188,8 +190,10 @@ export class StudentAlreadyAssignedError extends Error {
 export class ArchivedProjectRestoreConflictError extends Error {
   conflictingUserIds: string[]
 
-  constructor(conflictingUserIds: string[]) {
-    super("One or more students are already assigned to an active group.")
+  constructor(conflictingUserIds: string[], public outsideProgramScope = false) {
+    super(outsideProgramScope
+      ? "A student is already assigned to an active group outside your assigned programs."
+      : "One or more students are already assigned to an active group.")
     this.name = "ArchivedProjectRestoreConflictError"
     this.conflictingUserIds = conflictingUserIds
   }
@@ -301,7 +305,8 @@ export async function ensureProjectsSchema() {
           add column if not exists archived_at timestamptz,
           add column if not exists completed_at timestamptz,
           add column if not exists repository_published_at timestamptz,
-          add column if not exists archived_by_user_id text;
+          add column if not exists archived_by_user_id text,
+          add column if not exists failure_remarks text;
         `)
       )
       .then(() =>
@@ -699,6 +704,7 @@ function mapRecord(record: ProjectRecord): DashboardProject {
     completedAt: record.completed_at ? new Date(record.completed_at).toISOString() : undefined,
     archivedAt: record.archived_at ?? undefined,
     archivedBy: record.archived_by_name ?? record.archived_by_user_id ?? undefined,
+    failureRemarks: record.failure_remarks ?? undefined,
   }
 }
 
@@ -916,7 +922,7 @@ export async function listProjects(ownerUserId: string) {
   )
 }
 
-export async function listArchivedProjects() {
+export async function listArchivedProjects(programs: string[]) {
   return withProjectStore(
     async () => {
       const result = await getDb().query<ProjectRecord>(
@@ -931,41 +937,89 @@ export async function listArchivedProjects() {
            order by login_at desc
            limit 1
          ) archiver on true
-         where projects.is_archived = true
+         where projects.is_archived = true and lower(btrim(projects.program)) = any($1::text[])
          order by projects.archived_at desc nulls last`,
+        [programs],
       )
 
       return result.rows.map(mapRecord)
     },
     async () => {
       const records = await readFileRecords()
-      return records.filter((record) => record.is_archived).map(mapRecord)
+      return records.filter((record) => record.is_archived && programs.includes(record.program.trim().toLowerCase())).map(mapRecord)
     }
   )
 }
 
-export async function archiveProject(projectId: string, archivedByUserId: string) {
+const failedProjectAudience = `
+  select u.microsoft_user_id as user_id
+  from users u
+  where (
+    u.role = 'student' and (
+      u.microsoft_user_id = any(p.member_user_ids) or exists (
+        select 1 from groups g where g.project_id = p.id and u.microsoft_user_id = any(g.member_user_ids)
+      )
+    )
+  ) or (
+    lower(u.role) in ('faculty', 'adviser') and exists (
+      select 1 from groups g where g.project_id = p.id and g.adviser_user_id = u.microsoft_user_id
+    )
+  )
+`
+
+export async function getFailedProjectForRecipient(projectId: string, userId: string) {
+  await ensureProjectsSchema()
+  const { rows: [project] } = await getDb().query<{
+    title: string
+    failureRemarks: string
+    failedAt: string | null
+    recordedBy: string | null
+  }>(`
+    select p.project_name as title, p.failure_remarks as "failureRemarks",
+      p.archived_at::text as "failedAt", recorder.name as "recordedBy"
+    from projects p
+    left join users recorder on recorder.microsoft_user_id = p.archived_by_user_id
+    where p.id = $1 and p.is_archived and p.failure_remarks is not null
+      and $2 in (${failedProjectAudience})
+  `, [projectId, userId])
+  return project ?? null
+}
+
+export async function archiveProject(projectId: string, archivedByUserId: string, programs: string[], failureRemarks: string | null = null) {
   return withProjectStore(
     async () => {
+      const update = `update projects
+        set is_archived = true, archived_at = now(), archived_by_user_id = $2, failure_remarks = $4
+        where id = $1 and is_archived = false and completed_at is null
+          and lower(btrim(program)) = any($3::text[])
+        returning *`
       const result = await getDb().query<ProjectRecord>(
-        `update projects
-         set is_archived = true,
-             archived_at = now(),
-             archived_by_user_id = $2
-         where id = $1
-           and is_archived = false and completed_at is null
-         returning *`,
-        [projectId, archivedByUserId]
+        failureRemarks ? `
+          with archived as (${update}), notified as (
+            insert into notifications (recipient_user_id, actor_user_id, project_id, type, title, message, href, dedupe_key)
+            select distinct recipient.user_id, $2, p.id, 'project_failed', 'Project marked as failed',
+              p.project_name || ' was marked as failed. Open to read the coordinator’s remarks.',
+              '/dashboard/failed-projects/' || p.id::text, 'project-failed:' || p.id::text || ':' || recipient.user_id
+            from archived p cross join lateral (${failedProjectAudience}) recipient
+            where recipient.user_id <> $2
+            on conflict (dedupe_key) do nothing
+          )
+          select * from archived
+        ` : update,
+        [projectId, archivedByUserId, programs, failureRemarks]
       )
       return result.rows[0] ? mapRecord(result.rows[0]) : null
     },
     async () => {
+      if (failureRemarks) throw new Error("Failed-project notifications require database storage.")
       const records = await readFileRecords()
-      const record = records.find((item) => item.id === projectId && !item.is_archived)
+      const record = records.find((item) => item.id === projectId && !item.is_archived && !item.completed_at &&
+        programs.includes(item.program.trim().toLowerCase()))
       if (!record) return null
       record.is_archived = true
       record.archived_at = new Date().toISOString()
       record.archived_by_user_id = archivedByUserId
+      record.failure_remarks = failureRemarks
       await writeFileRecords(records)
       return mapRecord(record)
     }
@@ -974,19 +1028,21 @@ export async function archiveProject(projectId: string, archivedByUserId: string
 
 export async function restoreArchivedProject(
   projectId: string,
+  programs: string[],
   transferMemberUserIds: string[] = []
 ) {
   return withProjectStore(
     async () => {
       const archivedResult = await getDb().query<ProjectRecord>(
-        `select * from projects where id = $1 and is_archived = true limit 1`,
-        [projectId]
+        `select * from projects where id = $1 and is_archived and failure_remarks is null
+         and lower(btrim(program)) = any($2::text[]) limit 1`,
+        [projectId, programs]
       )
       const archived = archivedResult.rows[0]
       if (!archived) return null
 
-      const conflictResult = await getDb().query<{ member_user_id: string }>(
-        `select distinct assigned.member_user_id
+      const conflictResult = await getDb().query<{ member_user_id: string; program: string }>(
+        `select distinct assigned.member_user_id, lower(btrim(program)) as program
          from projects
          cross join unnest(member_user_ids) assigned(member_user_id)
          where is_archived = false and completed_at is null
@@ -995,6 +1051,9 @@ export async function restoreArchivedProject(
         [projectId, archived.member_user_ids]
       )
       const conflictIds = conflictResult.rows.map((row) => row.member_user_id)
+      if (conflictResult.rows.some(({ program }) => !programs.includes(program))) {
+        throw new ArchivedProjectRestoreConflictError([], true)
+      }
       const approvedTransfers = new Set(transferMemberUserIds)
       if (conflictIds.some((userId) => !approvedTransfers.has(userId))) {
         throw new ArchivedProjectRestoreConflictError(conflictIds)
@@ -1013,8 +1072,9 @@ export async function restoreArchivedProject(
                )
            where is_archived = false and completed_at is null
              and member_user_ids && $1::text[]
+             and lower(btrim(program)) = any($2::text[])
            returning id`,
-          [conflictIds]
+          [conflictIds, programs]
         )
         for (const previousProject of transferredFrom.rows) {
           await syncProjectGroupFromProject(previousProject.id)
@@ -1026,19 +1086,25 @@ export async function restoreArchivedProject(
          set is_archived = false,
              archived_at = null,
              archived_by_user_id = null
-         where id = $1
+         where id = $1 and is_archived and failure_remarks is null
+           and lower(btrim(program)) = any($2::text[])
          returning *`,
-        [projectId]
+        [projectId, programs]
       )
       await syncProjectGroupFromProject(projectId)
       return result.rows[0] ? mapRecord(result.rows[0]) : null
     },
     async () => {
       const records = await readFileRecords()
-      const record = records.find((item) => item.id === projectId && item.is_archived)
+      const record = records.find((item) => item.id === projectId && item.is_archived &&
+        !item.failure_remarks && programs.includes(item.program.trim().toLowerCase()))
       if (!record) return null
-      const conflicts = records
-        .filter((item) => !item.is_archived && item.id !== projectId)
+      const conflictingProjects = records.filter((item) => !item.is_archived && !item.completed_at &&
+        item.id !== projectId && item.member_user_ids.some((id) => record.member_user_ids.includes(id)))
+      if (conflictingProjects.some((item) => !programs.includes(item.program.trim().toLowerCase()))) {
+        throw new ArchivedProjectRestoreConflictError([], true)
+      }
+      const conflicts = conflictingProjects
         .flatMap((item) => item.member_user_ids)
         .filter((userId) => record.member_user_ids.includes(userId))
       const uniqueConflicts = [...new Set(conflicts)]
@@ -1046,13 +1112,10 @@ export async function restoreArchivedProject(
       if (uniqueConflicts.some((userId) => !approvedTransfers.has(userId))) {
         throw new ArchivedProjectRestoreConflictError(uniqueConflicts)
       }
-      for (const item of records) {
-        if (!item.is_archived && item.id !== projectId) {
-          item.member_user_ids = item.member_user_ids.filter((id) => !approvedTransfers.has(id))
-          item.sprint_creator_user_ids = item.sprint_creator_user_ids.filter(
-            (id) => !approvedTransfers.has(id)
-          )
-        }
+      const transferred = new Set(uniqueConflicts)
+      for (const item of conflictingProjects) {
+        item.member_user_ids = item.member_user_ids.filter((id) => !transferred.has(id))
+        item.sprint_creator_user_ids = item.sprint_creator_user_ids.filter((id) => !transferred.has(id))
       }
       record.is_archived = false
       record.archived_at = null

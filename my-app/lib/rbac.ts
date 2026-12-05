@@ -19,6 +19,7 @@ export const rolePermissions: Record<UserRole, string[]> = {
     "/dashboard/members",
     "/dashboard/advisers",
     "/dashboard/profile",
+    "/dashboard/failed-projects",
   ],
   faculty: [
     "/dashboard",
@@ -32,6 +33,7 @@ export const rolePermissions: Record<UserRole, string[]> = {
     "/dashboard/members",
     "/dashboard/advisers",
     "/dashboard/profile",
+    "/dashboard/failed-projects",
   ],
   admin: [
     "/dashboard",
