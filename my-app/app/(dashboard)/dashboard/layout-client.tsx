@@ -286,6 +286,8 @@ export function DashboardLayoutClient({
 
   const role: UserRole = isUserRole(session?.user.role) ? session.user.role : "student"
   const isProfilePage = pathname === "/dashboard/profile"
+  const isFailedProjectPage = pathname.startsWith("/dashboard/failed-projects/")
+  const hideWorkspaceSidebar = isProfilePage || isFailedProjectPage
   const isCoordinatorRestrictedPath =
     pathname === "/dashboard/backlog" ||
     pathname.startsWith("/dashboard/backlog/") ||
@@ -309,9 +311,9 @@ export function DashboardLayoutClient({
         <OpenProjectCreationContext.Provider value={coordinatorMode ? openProjectCreation : null}>
         <header className="fixed inset-x-0 top-0 z-50 flex h-16 items-center border-b bg-background/80 px-2 shadow-sm backdrop-blur-md dark:border-[var(--border)] dark:bg-[var(--background)] dark:shadow-none sm:px-6">
           <div className="flex min-w-0 items-center gap-1 sm:gap-3">
-            {!isProfilePage && <SidebarTrigger className="size-10 shrink-0 lg:hidden" />}
+            {!hideWorkspaceSidebar && <SidebarTrigger className="size-10 shrink-0 lg:hidden" />}
             <Link
-              href={coordinatorMode ? "/coordinator" : isProfilePage ? "/dashboard" : "/dashboard/board"}
+              href={coordinatorMode ? "/coordinator" : hideWorkspaceSidebar ? "/dashboard" : "/dashboard/board"}
               className="flex items-center font-display text-lg font-extrabold tracking-tight sm:text-2xl"
             >
               <span>
@@ -331,7 +333,7 @@ export function DashboardLayoutClient({
         </header>
 
         <WorkspaceTabsProvider key={session?.user.id ?? initialAuthSession?.user.id ?? ""} projectId={initialTeam?.id ?? null}>
-        {!isProfilePage && <AppSidebar
+        {!hideWorkspaceSidebar && <AppSidebar
           role={role}
           currentUserId={session?.user.id}
           initialProjects={initialProjects}
@@ -345,10 +347,10 @@ export function DashboardLayoutClient({
           }}
         />}
 
-        <SidebarInset className={`min-w-0 bg-gradient-to-br from-slate-50 to-[color:rgba(var(--brand-primary-rgb),0.08)] pt-16 dark:from-background dark:to-background ${isProfilePage ? "min-h-dvh" : "h-dvh overflow-hidden"}`}>
+        <SidebarInset className={`min-w-0 bg-gradient-to-br from-slate-50 to-[color:rgba(var(--brand-primary-rgb),0.08)] pt-16 dark:from-background dark:to-background ${hideWorkspaceSidebar ? "min-h-dvh" : "h-dvh overflow-hidden"}`}>
           <div
             className={`flex min-w-0 flex-col px-3 py-4 sm:p-6 xl:px-8 xl:py-6 2xl:px-10 ${
-              isProfilePage ? "" : "h-full min-h-0 overflow-y-auto"
+              hideWorkspaceSidebar ? "" : "h-full min-h-0 overflow-y-auto"
             }`}
           >
             {authLoading
