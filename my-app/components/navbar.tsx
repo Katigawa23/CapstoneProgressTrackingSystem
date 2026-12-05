@@ -11,6 +11,7 @@ import { ThemeSwitch } from "@/components/theme-switch"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -23,6 +24,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import MicrosoftLoginButton from "@/components/microsoft-login-button"
+import { AdminLoginForm } from "@/components/admin-login-form"
 import { readClientAuthSession } from "@/lib/auth-client"
 
 const navLinks = [
@@ -37,6 +39,7 @@ export default function Navbar() {
   const router = useRouter()
   const [activeHref, setActiveHref] = useState("/")
   const [isLoginOpen, setIsLoginOpen] = useState(false)
+  const [adminLogin, setAdminLogin] = useState(false)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isAuthenticated] = useState(() => !!readClientAuthSession())
 
@@ -212,7 +215,10 @@ export default function Navbar() {
             })}
           </nav>
 
-          <Dialog open={isLoginOpen} onOpenChange={setIsLoginOpen}>
+          <Dialog open={isLoginOpen} onOpenChange={(open) => {
+            setIsLoginOpen(open)
+            if (!open) setAdminLogin(false)
+          }}>
             <DialogTrigger asChild>
               <Button
                 style={{
@@ -227,10 +233,13 @@ export default function Navbar() {
 
             <DialogContent className="sm:max-w-md">
               <DialogHeader>
-                <DialogTitle className="font-display text-2xl tracking-tight">Login</DialogTitle>
+                <DialogTitle className="font-display text-2xl tracking-tight">{adminLogin ? "Admin Login" : "Login"}</DialogTitle>
+                <DialogDescription className="sr-only">
+                  {adminLogin ? "Enter your admin username and password." : "Choose how to sign in to TrackSphere."}
+                </DialogDescription>
               </DialogHeader>
 
-              <div className="mt-4 flex flex-col gap-3">
+              {adminLogin ? <AdminLoginForm /> : <div className="mt-4 flex flex-col gap-3">
                 <MicrosoftLoginButton
                   onSuccess={() => setIsLoginOpen(false)}
                 />
@@ -242,13 +251,10 @@ export default function Navbar() {
                 </div>
 
                 <Button
+                  type="button"
                   variant="outline"
                   className="w-full font-semibold"
-                  type="button"
-                  onClick={() => {
-                    setIsLoginOpen(false)
-                    window.location.assign("/api/auth/tester/admin?redirect=/dashboard")
-                  }}
+                  onClick={() => setAdminLogin(true)}
                 >
                   Admin Login
                 </Button>
@@ -275,7 +281,7 @@ export default function Navbar() {
                 >
                   Adviser Tester
                 </Button>
-              </div>
+              </div>}
             </DialogContent>
           </Dialog>
 
