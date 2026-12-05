@@ -42,6 +42,15 @@ export function getTaskEmailConfiguration() {
   return { enabled: process.env.TASK_EMAIL_ENABLED?.trim().toLowerCase() === "true", user, pass, appUrl, missing }
 }
 
+export function createTrackSphereMailTransport(configuration: { user: string; pass: string }) {
+  return nodemailer.createTransport({
+    host: "smtp.gmail.com", port: 465, secure: true,
+    auth: { user: configuration.user, pass: configuration.pass },
+    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
+    disableFileAccess: true, disableUrlAccess: true,
+  })
+}
+
 type EmailNotification = {
   id: string; type: string; title: string; message: string
   recipient_email: string; recipient_name: string; recipient_user_id: string
@@ -105,12 +114,7 @@ export async function processPendingTaskEmails(limit = 5, notificationId?: strin
     })
     return { configured: false, processed: 0, sent: 0, failed: 0 }
   }
-  const transport = nodemailer.createTransport({
-    host: "smtp.gmail.com", port: 465, secure: true,
-    auth: { user: configuration.user, pass: configuration.pass },
-    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
-    disableFileAccess: true, disableUrlAccess: true,
-  })
+  const transport = createTrackSphereMailTransport(configuration)
   const counts = { configured: true, processed: 0, sent: 0, failed: 0 }
   for (let index = 0; index < Math.max(1, Math.min(limit, 10)); index++) {
     const claim = await getDb().query<{ notification_id: string }>(`

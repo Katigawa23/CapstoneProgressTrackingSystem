@@ -51,6 +51,7 @@ import { useDashboardProjects } from "@/hooks/use-dashboard-projects"
 import { canAccessPath, type UserRole } from "@/lib/rbac"
 import { cn } from "@/lib/utils"
 import { useNotificationCenter } from "@/components/notification-center"
+import { AdminAccountDialog } from "@/components/admin-account-dialog"
 
 type NavItem = {
   title: string
@@ -59,6 +60,7 @@ type NavItem = {
   imageSrc?: string
   external?: boolean
   children?: NavItem[]
+  onSelect?: () => void
 }
 
 const projectItems: NavItem[] = [
@@ -106,7 +108,22 @@ function NavList({ items }: { items: NavItem[] }) {
 
         return (
           <SidebarMenuItem key={item.href}>
-            {item.children?.length ? (
+            {item.onSelect ? (
+              <SidebarMenuButton
+                type="button"
+                tooltip={item.title}
+                aria-haspopup="dialog"
+                aria-label={item.title}
+                className="rounded-xl px-3 py-2.5 text-slate-600 dark:text-slate-300"
+                onClick={() => {
+                  if (isMobile) setOpenMobile(false)
+                  item.onSelect?.()
+                }}
+              >
+                {Icon ? <Icon className="h-4 w-4" aria-hidden="true" /> : null}
+                <span className="group-data-[collapsible=icon]:hidden">{item.title}</span>
+              </SidebarMenuButton>
+            ) : item.children?.length ? (
               <Collapsible
                 defaultOpen={hasActiveChild}
                 className="group/collapsible"
@@ -305,6 +322,7 @@ export function AppSidebar({
   ).map((item) => coordinatorMode && item.href === "/dashboard/board"
     ? { ...item, href: "/coordinator/board" } : item)
   const isSuperAdmin = currentUserId === "tester-admin"
+  const [adminAccountOpen, setAdminAccountOpen] = React.useState(false)
   const visibleDocumentationItems = filterItemsByRole(documentationItems, role).filter(
     (item) => !(coordinatorMode || isSuperAdmin) || item.href !== "/dashboard/archive"
   )
@@ -328,6 +346,7 @@ export function AppSidebar({
 
   return (
     <>
+      {isSuperAdmin && adminAccountOpen ? <AdminAccountDialog onClose={() => setAdminAccountOpen(false)} /> : null}
       <CreateProjectDialog
         adviserOptions={adviserOptions}
         adviserOptionsError={adviserOptionsError}
@@ -463,6 +482,7 @@ export function AppSidebar({
                             href: "/dashboard/coordinators",
                             icon: UserCog,
                           },
+                          { title: "Account Settings", href: "/dashboard/admin-account", icon: Settings2, onSelect: () => setAdminAccountOpen(true) },
                           ...(coordinatorMode ? [] : [announcementsItem]),
                         ]}
                       />
