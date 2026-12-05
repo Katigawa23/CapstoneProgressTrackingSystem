@@ -3,7 +3,7 @@
 import * as React from "react"
 
 import { readClientAuthSession, type AuthenticatedUser } from "@/lib/auth-client"
-import { isCapstoneProject } from "@/lib/capstone-calendar"
+import { getCoordinatorGroupType, isCapstoneProject } from "@/lib/capstone-calendar"
 import type { ResearchApproach } from "@/lib/projects"
 import {
   cacheDashboardProjects,
@@ -65,11 +65,15 @@ export function useDashboardProjects({
   initialProjects = [],
   initialTeam = null,
   createProjectOpen,
+  initialCreateProgram = "",
+  coordinatorMode = false,
   setCreateProjectOpen,
 }: {
   initialProjects?: DashboardProject[]
   initialTeam?: DashboardProject | null
   createProjectOpen: boolean
+  initialCreateProgram?: string
+  coordinatorMode?: boolean
   setCreateProjectOpen: (open: boolean) => void
 }) {
   const [projects, setProjects] = React.useState<DashboardProject[]>(initialProjects)
@@ -79,7 +83,8 @@ export function useDashboardProjects({
   const [manualYearLevel, setProjectYearLevel] = React.useState("")
   const [projectSyTerm, setProjectSyTerm] = React.useState("")
   const [projectSyTermOther, setProjectSyTermOther] = React.useState("")
-  const [projectType, setProjectType] = React.useState("")
+  const [manualProjectType, setProjectType] = React.useState("")
+  const projectType = coordinatorMode ? getCoordinatorGroupType(projectProgram) : manualProjectType
   const [projectTypeOther, setProjectTypeOther] = React.useState("")
   const projectYearLevel = isCapstoneProject(projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType) ? "3rd Year" : manualYearLevel
   const [memberSearch, setMemberSearch] = React.useState("")
@@ -153,6 +158,10 @@ export function useDashboardProjects({
     setSelectedAdvisers([])
     setCreateProjectError(null)
   }, [])
+
+  React.useEffect(() => {
+    if (createProjectOpen && initialCreateProgram) setProjectProgram(initialCreateProgram)
+  }, [createProjectOpen, initialCreateProgram])
 
   React.useEffect(() => {
     if (!createProjectOpen || !projectProgram) {

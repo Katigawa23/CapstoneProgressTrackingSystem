@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { readAuthenticatedUser } from "@/lib/server-auth"
+import { readSurveyRespondent } from "@/lib/server-survey-respondent"
 import { submitPublicSurvey } from "@/lib/server-task-survey"
 import { isSurveyId, maxSurveyBytes } from "@/lib/task-survey"
 
@@ -48,7 +48,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     if (!input || !isSurveyId(token) || !isSurveyId(input.body?.submissionId) || input.body?.consent !== true) {
       return NextResponse.json({ error: "A valid response and consent are required." }, { status: 400 })
     }
-    const user = await readAuthenticatedUser(true)
+    const user = await readSurveyRespondent(token)
     const result = await submitPublicSurvey(token, input.body.submissionId, input.body.answers, input.files,
       user, input.body.email, input.body.respondentMode, input.body.respondentInfo)
     if (result.status === "closed") return NextResponse.json({ error: "This survey is closed." }, { status: 409 })

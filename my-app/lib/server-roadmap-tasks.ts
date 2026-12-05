@@ -3,7 +3,7 @@ import { getPreferredStorageMode } from "@backend/config/storage-mode"
 import { getDb } from "@/lib/server-db"
 import { ensureWeeklyJournalSchema } from "@/lib/server-weekly-journal-repository"
 import { getProjectWorkflow } from "@/lib/server-project-workflow"
-import type { RoadmapTask } from "@/lib/roadmap-progress"
+import { normalizeRoadmapDate, type RoadmapTask } from "@/lib/roadmap-progress"
 
 // The caller verifies the project belongs to the authenticated user's workspace.
 export async function loadRoadmapTasks(projectId: string, userId: string): Promise<RoadmapTask[]> {
@@ -11,7 +11,11 @@ export async function loadRoadmapTasks(projectId: string, userId: string): Promi
   let offset = 0
   while (true) {
     const page = await listBacklogItemsWithStats(projectId, userId, { limit: 500, offset })
-    tasks.push(...page.filter((task) => !task.parentId))
+    tasks.push(...page.filter((task) => !task.parentId).map((task) => ({
+      ...task,
+      dueDate: normalizeRoadmapDate(task.dueDate),
+      startDate: normalizeRoadmapDate(task.startDate),
+    })))
     if (page.length < 500) break
     offset += page.length
   }

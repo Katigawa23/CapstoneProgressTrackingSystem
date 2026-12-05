@@ -446,11 +446,12 @@ export function CreateProjectDialog({
 
             <SelectWithCustomInput
               id="project-type"
+              disabled={showAdviserField}
               label={useGroupTerminology ? "Group type" : "Project type"}
               value={projectType}
               onValueChange={onProjectTypeChange}
-              options={configurationOptions.groupTypes}
-              placeholder="Select a project type"
+              options={showAdviserField ? (projectType ? [projectType] : []) : configurationOptions.groupTypes}
+              placeholder={showAdviserField ? "Select a program first" : "Select a project type"}
               customValue={projectTypeOther}
               onCustomValueChange={onProjectTypeOtherChange}
               customInputPlaceholder="Enter project type"

@@ -10,6 +10,7 @@ import { rejectSuperAdminMutation } from "@/lib/server-admin-viewer"
 import { isAssignedCoordinator } from "@/lib/server-coordinator-assignments"
 import {
   BacklogDescriptionLockedError,
+  BacklogDateRangeError,
   BacklogItemNameConflictError,
   BacklogWorkflowConflictError,
   getBacklogCompletionLock,
@@ -251,6 +252,9 @@ export async function PATCH(
   } catch (error) {
     if (error instanceof BacklogDescriptionLockedError) {
       return NextResponse.json({ error: error.message }, { status: 409 })
+    }
+    if (error instanceof BacklogDateRangeError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
     }
     if (error instanceof BacklogItemNameConflictError || error instanceof BacklogWorkflowConflictError) {
       return NextResponse.json({ error: error.message }, { status: 409 })

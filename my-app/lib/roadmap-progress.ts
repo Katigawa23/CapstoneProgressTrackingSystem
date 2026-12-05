@@ -13,8 +13,19 @@ export type RoadmapTask = BacklogApiItem & { assigneeName?: string | null; compl
 const monthFormat = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", timeZone: "Asia/Manila" })
 const calendarMonth = /^\d{4}-(?:0[1-9]|1[0-2])(?=-|$)/
 
-function monthKey(value: string | null | undefined) {
-  return value?.match(calendarMonth)?.[0] ?? null
+export function normalizeRoadmapDate(value: unknown): string | null {
+  if (typeof value === "string") return value
+  if (!(value instanceof Date) || !Number.isFinite(value.getTime())) return null
+  // PostgreSQL DATE values are parsed as local calendar dates.
+  return [
+    String(value.getFullYear()).padStart(4, "0"),
+    String(value.getMonth() + 1).padStart(2, "0"),
+    String(value.getDate()).padStart(2, "0"),
+  ].join("-")
+}
+
+function monthKey(value: unknown) {
+  return normalizeRoadmapDate(value)?.match(calendarMonth)?.[0] ?? null
 }
 
 function timestampMonth(value: string) {
@@ -60,7 +71,7 @@ export function buildRoadmapMonths(tasks: RoadmapTask[], start: string) {
     return {
       key, total: items.length,
       statuses: roadmapStatuses.map((status, index) => ({
-        ...status, tasks: byStatus[index], percent: rounded[index] / 10, height: precise[index] / 10,
+        ...status, tasks: byStatus[index], percent: rounded[index] / 10,
       })),
     }
   })

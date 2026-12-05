@@ -15,6 +15,7 @@ import {
   removeProjectStudentMember,
   StudentAlreadyAssignedError,
   updateProjectMemberAccess,
+  updateOwnProjectRole,
 } from "@backend/repositories/projects-repository"
 
 function revalidateProjectData() {
@@ -73,6 +74,21 @@ export async function PATCH(
     const user = await requireAuthenticatedUser()
     const readOnlyResponse = rejectSuperAdminMutation(user.id)
     if (readOnlyResponse) return readOnlyResponse
+    if (user.role === "student") {
+      const { id } = await params
+      const body = await request.json().catch(() => null)
+      if (body?.userId !== user.id || Object.hasOwn(body, "canCreateSprint")) {
+        return NextResponse.json({ error: "You can edit only your own project role." }, { status: 403 })
+      }
+      if (typeof body.projectRole !== "string" || body.projectRole.trim().length > 40) {
+        return NextResponse.json({ error: "Enter a project role of up to 40 characters." }, { status: 400 })
+      }
+      const projectRole = body.projectRole.trim()
+      if (!await updateOwnProjectRole(id, user.id, projectRole)) {
+        return NextResponse.json({ error: "You cannot edit a role in this project." }, { status: 403 })
+      }
+      return NextResponse.json({ projectRole })
+    }
     if (!isUserRole(user.role) || !canCreateProject(user.role, user.id)) {
       return NextResponse.json(
         { error: "Only the coordinator can manage group members." },

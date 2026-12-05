@@ -1,20 +1,20 @@
 import { getPublicTaskSurvey, hasSubmittedPublicSurvey } from "@/lib/server-task-survey"
 import { isStiSurveyRespondent, isSurveyId } from "@/lib/task-survey"
 import { PublicSurveyForm } from "./survey-form"
-import { readAuthenticatedUser } from "@/lib/server-auth"
+import { readSurveyRespondent } from "@/lib/server-survey-respondent"
 
 export const dynamic = "force-dynamic"
 
 export default async function PublicSurveyPage({ params, searchParams }: {
-  params: Promise<{ token: string }>; searchParams: Promise<{ respondent?: string }>
+  params: Promise<{ token: string }>; searchParams: Promise<{ respondent?: string; authError?: string }>
 }) {
   const { token } = await params
   const survey = isSurveyId(token) ? await getPublicTaskSurvey(token) : null
   const access = survey?.settings?.respondentAccess
-  const mode = (await searchParams).respondent
+  const { respondent: mode, authError } = await searchParams
   const external = access === "mixed" && mode === "email"
   const user = !external && (survey?.settings?.requireSignIn || survey?.settings?.collectEmail)
-    ? await readAuthenticatedUser(true) : null
+    ? await readSurveyRespondent(token) : null
   const stiUser = isStiSurveyRespondent(user) ? user : null
   const path = `/survey/${token}`
   const stiPath = `${path}?respondent=sti`
@@ -27,6 +27,9 @@ export default async function PublicSurveyPage({ params, searchParams }: {
   return (
     <main className="mx-auto max-w-2xl space-y-5 px-4 py-8 sm:py-12">
       <p className="text-sm font-semibold text-muted-foreground">Trachsphere</p>
+      {authError ? <p role="alert" className="text-sm text-destructive">
+        {authError === "domain" ? "Use an STI College Alabang Microsoft account." : "Sign-in could not be completed. Try again."}
+      </p> : null}
       {survey?.settings && alreadySubmitted ? (
         <p role="status" className="whitespace-pre-wrap rounded-lg border bg-card p-5">{survey.settings.confirmation}</p>
       ) : survey && chooseAccess ? (

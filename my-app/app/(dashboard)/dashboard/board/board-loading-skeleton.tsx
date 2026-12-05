@@ -2,7 +2,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   CalendarDays,
-  Ellipsis,
   GitFork,
   MessageSquareMore,
   MoreHorizontal,
@@ -98,15 +97,6 @@ function BoardColumnSkeleton({
                 </span>
               </span>
             </CardTitle>
-
-            <button
-              type="button"
-              aria-label="Column actions"
-              disabled
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 dark:text-slate-400"
-            >
-              <Ellipsis className="h-4 w-4" />
-            </button>
           </div>
         </div>
 

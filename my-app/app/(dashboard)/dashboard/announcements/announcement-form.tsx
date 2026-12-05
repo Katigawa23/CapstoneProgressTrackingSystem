@@ -38,8 +38,14 @@ export function AnnouncementForm({ item, publisher, targets, onClose, onSaved }:
   const published = item?.status === "published"
   const isCoordinator = publisher === "Coordinator"
   const canTargetCourse = targets.programs.length > 0
+  const needsCourseSelection = isCoordinator && targets.programs.length > 1 && !groupId
 
   function validateAudience() {
+    if (needsCourseSelection && !program) {
+      setError("Select an assigned course for this announcement.")
+      document.getElementById("announcement-course")?.focus()
+      return false
+    }
     if (!isCoordinator || canTargetCourse || groupId) return true
     setError("Select a group for this announcement.")
     document.getElementById("announcement-group")?.focus()
@@ -66,7 +72,7 @@ export function AnnouncementForm({ item, publisher, targets, onClose, onSaved }:
     const data = new FormData(event.currentTarget)
     data.set("intent", button?.value ?? "publish")
     data.set("groupId", isCoordinator ? groupId : "")
-    data.set("program", publisher === "Super Admin" ? program : "")
+    data.set("program", publisher === "Super Admin" || needsCourseSelection ? program : "")
     setPending(true)
     setError("")
     try {
@@ -104,9 +110,20 @@ export function AnnouncementForm({ item, publisher, targets, onClose, onSaved }:
             </div>
             <fieldset className="min-w-0 space-y-2 rounded-md border p-3 text-sm">
               <legend className="px-1 font-medium">Audience <span aria-hidden="true" className="text-destructive">*</span></legend>
-              {isCoordinator && canTargetCourse && (
-                <p>Assigned course <span className="font-medium">{targets.programs.join(", ")}</span></p>
+              {isCoordinator && targets.programs.length === 1 && (
+                <p>Assigned course <span className="font-medium">{targets.programs[0]}</span></p>
               )}
+              {needsCourseSelection && <div className="grid min-w-0 gap-1">
+                <label htmlFor="announcement-course">Assigned course <span aria-hidden="true" className="text-destructive">*</span></label>
+                <Select value={program} onValueChange={(value) => { setProgram(value); setError("") }}>
+                  <SelectTrigger id="announcement-course" aria-required="true" className="w-full min-w-0">
+                    <SelectValue placeholder="Select an assigned course" />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="start">
+                    {targets.programs.map((label) => <SelectItem key={label} value={label}>{label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>}
               {publisher === "Super Admin" && <div className="grid min-w-0 gap-1">
                 <label htmlFor="announcement-course">Course / Program</label>
                 <Select value={program || "all-programs"} onValueChange={(value) => setProgram(value === "all-programs" ? "" : value)}>

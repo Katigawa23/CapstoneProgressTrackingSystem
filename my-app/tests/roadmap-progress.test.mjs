@@ -5,11 +5,21 @@ import { runInNewContext } from "node:vm"
 import ts from "typescript"
 
 const source = readFileSync(new URL("../lib/roadmap-progress.ts", import.meta.url), "utf8")
-const sandbox = { exports: {} }
+const sandbox = { exports: {}, Date }
 runInNewContext(ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, sandbox)
 const { buildRoadmapMonths } = sandbox.exports
+
+test("Roadmap accepts PostgreSQL DATE objects and falls back when a date is invalid", () => {
+  const months = buildRoadmapMonths([
+    { id: "due", dueDate: new Date(2027, 0, 1), status: "todo" },
+    { id: "start", dueDate: new Date(NaN), startDate: new Date(2027, 1, 1), status: "completed" },
+    { id: "string", dueDate: "2027-01-01", status: "revision" },
+  ], "2027-01-01T00:00:00+08:00")
+  assert.equal(months.find(({ key }) => key === "2027-01").total, 2)
+  assert.equal(months.find(({ key }) => key === "2027-02").statuses[3].tasks[0].id, "start")
+})
 
 test("each month uses its own denominator and rounded percentages sum to 100", () => {
   const months = buildRoadmapMonths([

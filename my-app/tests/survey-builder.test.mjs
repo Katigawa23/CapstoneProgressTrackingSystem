@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import * as crypto from 'node:crypto'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
@@ -10,6 +11,52 @@ vm.runInNewContext(ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, sandbox)
 const { readSurveyDefinition, nextSurveySection, validateSurveyResponse, surveyCsv } = sandbox.exports
+
+test('survey sign-in uses a signed, survey-scoped session without registering an account', async () => {
+  const load = (path, imports) => {
+    const context = { exports: {}, URL, Buffer, process: { env: { AUTH_SECRET: 'survey-test-secret' } }, require: (name) => imports[name] }
+    vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText, context)
+    return context.exports
+  }
+  const session = load('../../backend/auth/session.ts', { crypto })
+  const token = '10000000-0000-4000-8000-000000000001'
+  const otherToken = '10000000-0000-4000-8000-000000000002'
+  const user = { id: 'survey-student', email: 'student@alabang.sti.edu.ph' }
+  const location = `/survey/${token}?respondent=sti`
+  const redirect = (url) => ({ url, cookies: new Map() })
+  const fail = () => assert.fail('Survey sign-in must not touch dashboard accounts or sessions')
+  const respondent = load('../lib/server-survey-respondent.ts', {
+    'next/headers': {},
+    '@backend/auth/session': session,
+    '@/lib/server-auth': {},
+    '@/lib/task-survey': sandbox.exports,
+  })
+  const { GET } = load('../app/api/auth/microsoft/callback/route.ts', {
+    'next/server': { NextResponse: { redirect } },
+    '@backend/auth/microsoft': { redeemMicrosoftCode: async () => ({ user }) },
+    '@backend/auth/session': session,
+    '@backend/repositories/users-repository': { getStoredUserRole: fail, saveMicrosoftAccountLogin: fail },
+    '@/lib/server-active-session': { createActiveSession: fail },
+    '@/lib/server-survey-respondent': respondent,
+    '@/lib/task-survey': sandbox.exports,
+  })
+  const cookies = new Map([
+    [session.AUTH_STATE_COOKIE, session.createStateCookieValue('state')],
+    ['redirect_after_login', location],
+  ])
+  const response = await GET({
+    url: 'https://example.test/api/auth/microsoft/callback?code=code&state=state',
+    cookies: { get: (key) => ({ value: cookies.get(key) }) },
+  })
+  assert.equal(response.url.pathname + response.url.search, location)
+  assert.equal(response.cookies.has(session.AUTH_USER_COOKIE), false)
+  const value = response.cookies.get(session.SURVEY_RESPONDENT_COOKIE)
+  assert.equal(session.readSurveyRespondentCookie(value, token).id, user.id)
+  assert.equal(session.readSurveyRespondentCookie(value, otherToken), null)
+  assert.equal(session.readSurveyRespondentCookie(value.split('.')[0], token), null)
+})
 
 test('survey response targets must be whole numbers within the supported range', () => {
   const survey = { title: 'Feedback', questions: [{ label: 'Comments', type: 'text' }] }

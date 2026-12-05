@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Calendar } from "@/components/ui/calendar"
+import { isTaskDueDateAllowed, taskCalendarDate, taskDueDateCalendar } from "@/lib/task-due-date"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,12 +72,6 @@ type TaskSubtasksSectionProps = {
     updates: Pick<TodoItem, "title" | "description" | "startDate" | "deadline">
   ) => void | Promise<void>
   onArchiveSubtask: (subtask: TodoItem) => void | Promise<void>
-}
-
-function normalizeDate(date: Date) {
-  const nextDate = new Date(date)
-  nextDate.setHours(0, 0, 0, 0)
-  return nextDate
 }
 
 function isPastDate(date: Date) {
@@ -265,9 +260,7 @@ export function TaskSubtasksSection({
       const nextStartDate = nextDate ? getLocalDateString(nextDate) : ""
       const currentDueDate = subtask.deadline || ""
       const nextDueDate =
-        nextDate &&
-        currentDueDate &&
-        normalizeDate(new Date(currentDueDate)) < normalizeDate(nextDate)
+        currentDueDate && !isTaskDueDateAllowed(nextStartDate, currentDueDate)
           ? ""
           : currentDueDate
 
@@ -683,14 +676,9 @@ export function TaskSubtasksSection({
                           >
                             <Calendar
                               mode="single"
-                              selected={subtask.deadline ? new Date(subtask.deadline) : undefined}
+                              selected={taskCalendarDate(subtask.deadline) ? new Date(taskCalendarDate(subtask.deadline) + "T00:00:00") : undefined}
                               onSelect={(date) => void handleSubtaskDueDateChange(subtask, date)}
-                              disabled={(date) =>
-                                !canUpdateSubtaskFields ||
-                                (subtask.startDate
-                                  ? normalizeDate(date) < normalizeDate(new Date(subtask.startDate))
-                                  : false)
-                              }
+                              {...taskDueDateCalendar(subtask.startDate, subtask.deadline)}
                               initialFocus
                             />
                           </PopoverContent>
