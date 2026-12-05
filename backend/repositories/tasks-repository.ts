@@ -49,6 +49,7 @@ export type BacklogRow = {
   createdAt: string
   commentCount?: number
   hasSubmission?: boolean
+  surveyEnabled?: boolean
 }
 
 type CreateBacklogItemInput = {
@@ -106,6 +107,7 @@ type BacklogRecord = {
 
 type BacklogRecordWithStats = BacklogRecord & {
   has_submission?: boolean
+  survey_enabled?: boolean
   comment_count?: number | string | null
 }
 
@@ -282,6 +284,7 @@ function mapRecord(record: BacklogRecordWithStats): BacklogRow {
     deletedAt: record.deleted_at ?? null,
     createdAt: record.created_at,
     hasSubmission: record.has_submission,
+    surveyEnabled: record.survey_enabled,
     commentCount:
       typeof record.comment_count === "number"
         ? record.comment_count
@@ -1271,7 +1274,7 @@ export async function listBacklogItemsWithStats(
       const deleted = options.deleted === true
       const limit = Math.max(1, Math.min(options.limit ?? 200, 500))
       const offset = Math.max(0, options.offset ?? 0)
-      await ensureSubmissionSchema()
+      await Promise.all([ensureSubmissionSchema(), ensureResearchProgressSchema()])
       const result = await getDb().query<BacklogRecordWithStats>(
         `select
           backlog.id,
@@ -1306,6 +1309,7 @@ export async function listBacklogItemsWithStats(
             select 1 from weblinks where backlog_item_id = backlog.id
               and not is_archived and not is_deleted
           )) as has_submission,
+          exists (select 1 from task_research_progress where task_id = backlog.id) as survey_enabled,
           coalesce(comment_counts.comment_count, 0) as comment_count
         from backlog
         inner join projects
@@ -1663,7 +1667,7 @@ export async function createBacklogItem(
 
       await syncBacklogMirrorItems([createdRecord.id])
 
-      return createdRecord
+      return { ...createdRecord, surveyEnabled: input.researchTarget !== undefined }
     },
     async () => {
       if (input.researchTarget !== undefined) throw new BacklogResearchStorageError()

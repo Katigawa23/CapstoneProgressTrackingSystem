@@ -171,6 +171,8 @@ export function mapBacklogItemsToTodos(
         deletedAt: item.deletedAt ?? null,
         comments: item.commentCount ?? 0,
         hasSubmission: item.hasSubmission,
+        surveyEnabled: item.surveyEnabled,
+        surveys: item.surveys,
         links: 0,
         checklist: `${completedSubtasks}/${childItems.length}`,
         priority: item.priority ?? "Medium",

@@ -25,6 +25,7 @@ import { saveTaskChapter } from "@/lib/server-task-chapter-repository"
 import { getProjectWorkflow } from "@/lib/server-project-workflow"
 import { listProjects } from "@/lib/server-project-repository"
 import { supportsResearchTracking } from "@/lib/projects"
+import { listTaskSurveySummaries } from "@/lib/server-task-survey"
 
 const allowedStatuses = new Set([
   "todo",
@@ -54,6 +55,7 @@ function toActiveBacklogItemResponse(item: Awaited<ReturnType<typeof listBacklog
     createdAt: item.createdAt,
     commentCount: item.commentCount,
     hasSubmission: item.hasSubmission,
+    surveyEnabled: item.surveyEnabled,
   }
 }
 
@@ -88,8 +90,18 @@ export async function GET(request: Request) {
       limit: Number.isNaN(limitValue) ? undefined : limitValue,
       offset: Number.isNaN(offsetValue) ? undefined : offsetValue,
     })
+    const surveyLists = await listTaskSurveySummaries(
+      items.filter((item) => item.surveyEnabled && !archived).map((item) => item.id),
+      user
+    ).catch((error) => {
+      console.warn("Could not include survey summaries in the task list", error)
+      return null
+    })
     return NextResponse.json(
-      { items: items.map(toActiveBacklogItemResponse) },
+      { items: items.map((item) => ({
+        ...toActiveBacklogItemResponse(item),
+        surveys: surveyLists?.get(item.id),
+      })) },
       {
         headers: {
           "Cache-Control": "no-store, max-age=0",
@@ -270,7 +282,7 @@ export async function POST(request: Request) {
     revalidateTag("backlog-comments", "max")
 
     return NextResponse.json(
-      { item: toActiveBacklogItemResponse(createdItem) },
+      { item: toActiveBacklogItemResponse({ ...createdItem, surveyEnabled: item.surveyEnabled }) },
       { status: 201 }
     )
   } catch (error) {

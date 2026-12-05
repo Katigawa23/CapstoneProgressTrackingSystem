@@ -41,6 +41,8 @@ type TaskCommentsPanelProps = {
   comments: DashboardComment[]
   submissions: DashboardSubmission[]
   isLoadingComments: boolean
+  hasCommentsError: boolean
+  onRetryComments: () => void
   isSavingComment: boolean
   isEditingComments: boolean
   commentError: string | null
@@ -180,6 +182,8 @@ export function TaskCommentsPanel({
   comments,
   submissions,
   isLoadingComments,
+  hasCommentsError,
+  onRetryComments,
   isSavingComment,
   isEditingComments,
   commentError,
@@ -441,6 +445,17 @@ export function TaskCommentsPanel({
                   {Array.from({ length: 2 }).map((_, index) => (
                     <div key={index}>{renderCommentSkeleton()}</div>
                   ))}
+                </div>
+              ) : hasCommentsError ? (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <p role="status">Couldn’t load comments.</p>
+                  <button
+                    type="button"
+                    className="rounded px-1 font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2"
+                    onClick={onRetryComments}
+                  >
+                    Retry
+                  </button>
                 </div>
               ) : comments.length > 0 ? (
                 <div className="space-y-4">

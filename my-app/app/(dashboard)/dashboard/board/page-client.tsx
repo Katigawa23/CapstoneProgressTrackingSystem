@@ -101,6 +101,8 @@ function areTodoListsEqual(left: TodoItem[], right: TodoItem[]) {
       leftTodo.startDate === rightTodo.startDate &&
       leftTodo.deadline === rightTodo.deadline &&
       leftTodo.status === rightTodo.status &&
+      leftTodo.surveyEnabled === rightTodo.surveyEnabled &&
+      JSON.stringify(leftTodo.surveys) === JSON.stringify(rightTodo.surveys) &&
       leftTodo.checked === rightTodo.checked &&
       leftTodo.checklist === rightTodo.checklist &&
       leftTodo.createdByName === rightTodo.createdByName &&

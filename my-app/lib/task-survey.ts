@@ -1,3 +1,5 @@
+export type SurveySummary = { token: string; title: string; published: boolean; closed: boolean }
+
 export const questionTypes = {
   text: "Short answer", paragraph: "Paragraph", choice: "Multiple choice", checks: "Checkboxes",
   dropdown: "Dropdown", file: "File upload", scale: "Linear scale", rating: "Rating",

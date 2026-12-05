@@ -20,6 +20,11 @@ export function formatCommentTime(createdAt: string) {
   }
 
   const hoursAgo = Math.floor(minutesAgo / 60)
+  if (hoursAgo >= 24) {
+    const daysAgo = Math.floor(hoursAgo / 24)
+    return daysAgo === 1 ? "1 day ago" : `${daysAgo} days ago`
+  }
+
   return hoursAgo === 1 ? "1 hour ago" : `${hoursAgo} hours ago`
 }
 

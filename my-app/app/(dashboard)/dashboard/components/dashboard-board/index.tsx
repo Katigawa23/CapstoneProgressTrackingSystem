@@ -4,7 +4,7 @@ import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
 
 import { canTransitionTaskStatus } from "@/lib/task-status-transitions"
 import { ProjectWorkflowContext } from "@/lib/project-workflow-client"
-import { TaskResearchProgress } from "./task-research-progress"
+import { TaskResearchProgress, type SurveyListCache } from "./task-research-progress"
 import * as React from "react"
 import { hasCompletedTaskParent, isTaskCompletionLocked } from "@/lib/task-completion"
 import { DragDropContext, type DragStart, type DropResult } from "@hello-pangea/dnd"
@@ -36,7 +36,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
-import { Skeleton } from "@/components/ui/skeleton"
 import { useIsMobile } from "@/hooks/use-mobile"
 import {
   broadcastDashboardActivitySync,
@@ -189,11 +188,10 @@ export function DashboardBoard({
   const [submissionAlertDescription, setSubmissionAlertDescription] = React.useState(
     "There is no content!"
   )
-  const [isLoadingComments, setIsLoadingComments] = React.useState(false)
+  const [commentsFailedFor, setCommentsFailedFor] = React.useState<string | null>(null)
   const [isSavingComment, setIsSavingComment] = React.useState(false)
   const [isLoadingSubmissions, setIsLoadingSubmissions] = React.useState(false)
   const [isUploadingSubmission, setIsUploadingSubmission] = React.useState(false)
-  const [loadedTaskIds, setLoadedTaskIds] = React.useState<Record<string, true>>({})
   const [pendingArchiveTodo, setPendingArchiveTodo] = React.useState<TodoItem | null>(null)
   const [pendingDeleteSubmission, setPendingDeleteSubmission] = React.useState<{
     todoId: string
@@ -215,6 +213,11 @@ export function DashboardBoard({
   const commentRequestIdRef = React.useRef<string | null>(null)
   const commentEditorRevisionRef = React.useRef(0)
   const selectedTodoId = selectedTodo?.id ?? null
+  const [surveyListCache] = React.useState<SurveyListCache>(() => new Map())
+  const surveyListCacheKey = JSON.stringify([currentUserId, selectedTodoId])
+  const hasLoadedComments = selectedTodoId !== null && selectedTodoId in commentThreads
+  const hasCommentsError = selectedTodoId !== null && commentsFailedFor === selectedTodoId && !hasLoadedComments
+  const selectedTodoIsSurvey = selectedTodo?.surveyEnabled === true
   const selectedTaskLocked = selectedTodo ? isTaskCompletionLocked(selectedTodo, todos) : true
   const selectedParentCompleted = selectedTodo ? hasCompletedTaskParent(selectedTodo, todos) : false
 
@@ -277,25 +280,6 @@ export function DashboardBoard({
     }
   }, [selectedTodo, selectedTodoId, todos])
 
-  React.useEffect(() => {
-    if (!selectedTodoId || loadedTaskIds[selectedTodoId]) {
-      return
-    }
-
-    if (
-      (canAccessComments && !(selectedTodoId in commentThreads)) ||
-      !(selectedTodoId in submissionThreads) ||
-      !(selectedTodoId in taskWebLinks)
-    ) {
-      return
-    }
-
-    setLoadedTaskIds((current) => ({
-      ...current,
-      [selectedTodoId]: true,
-    }))
-  }, [canAccessComments, commentThreads, loadedTaskIds, selectedTodoId, submissionThreads, taskWebLinks])
-
   const handleOpenTask = React.useCallback(
     (todo: TodoItem, target: "default" | "comments" = "default") => {
       setOpenTarget(canAccessComments ? target : "default")
@@ -315,24 +299,18 @@ export function DashboardBoard({
   )
 
   React.useEffect(() => {
-    if (!canAccessComments || !selectedTodoId) {
+    if (!canAccessComments || !selectedTodoId || hasLoadedComments || hasCommentsError) {
       return
     }
 
     const todoId = selectedTodoId
-
-    if (todoId in commentThreads) {
-      return
-    }
-
-    let cancelled = false
+    const controller = new AbortController()
 
     async function loadComments() {
-      setIsLoadingComments(true)
-
       try {
         const response = await fetch(`/api/backlog-items/${todoId}/comments`, {
           cache: "no-store",
+          signal: controller.signal,
         })
 
         if (!response.ok) {
@@ -341,18 +319,16 @@ export function DashboardBoard({
 
         const data = (await response.json()) as { comments: DashboardComment[] }
 
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setCommentThreads((current) => ({
             ...current,
             [todoId]: data.comments,
           }))
           onTodoUpdate(todoId, { comments: data.comments.length })
         }
-      } catch (error) {
-        console.error(error)
-      } finally {
-        if (!cancelled) {
-          setIsLoadingComments(false)
+      } catch {
+        if (!controller.signal.aborted) {
+          setCommentsFailedFor(todoId)
         }
       }
     }
@@ -360,9 +336,9 @@ export function DashboardBoard({
     void loadComments()
 
     return () => {
-      cancelled = true
+      controller.abort()
     }
-  }, [canAccessComments, commentThreads, onTodoUpdate, selectedTodoId])
+  }, [canAccessComments, hasCommentsError, hasLoadedComments, onTodoUpdate, selectedTodoId])
 
   React.useEffect(() => {
     if (!selectedTodoId) {
@@ -371,7 +347,7 @@ export function DashboardBoard({
 
     const todoId = selectedTodoId
 
-    if (todoId in submissionThreads) {
+    if (selectedTodoIsSurvey || todoId in submissionThreads) {
       return
     }
 
@@ -430,7 +406,7 @@ export function DashboardBoard({
     return () => {
       cancelled = true
     }
-  }, [selectedTodoId, submissionThreads])
+  }, [selectedTodoId, selectedTodoIsSurvey, submissionThreads])
 
   React.useEffect(() => {
     if (!selectedTodoId) {
@@ -439,7 +415,7 @@ export function DashboardBoard({
 
     const todoId = selectedTodoId
 
-    if (todoId in taskWebLinks) {
+    if (selectedTodoIsSurvey || todoId in taskWebLinks) {
       return
     }
 
@@ -490,7 +466,7 @@ export function DashboardBoard({
     return () => {
       cancelled = true
     }
-  }, [onTodoUpdate, selectedTodoId, taskWebLinks])
+  }, [onTodoUpdate, selectedTodoId, selectedTodoIsSurvey, taskWebLinks])
 
   const refreshTaskResources = React.useCallback(
     async (todoId: string, options?: { signal?: AbortSignal }) => {
@@ -545,11 +521,6 @@ export function DashboardBoard({
       }
 
       void refreshTaskResources(payload.itemId)
-      setLoadedTaskIds((current) => {
-        const next = { ...current }
-        delete next[payload.itemId]
-        return next
-      })
     })
   }, [refreshTaskResources])
 
@@ -1446,10 +1417,6 @@ export function DashboardBoard({
 
     return todos.find((todo) => todo.id === selectedTodo.parentId) ?? null
   }, [selectedTodo, todos])
-  const isFirstTaskOpenLoading = Boolean(
-    selectedTodoId && !loadedTaskIds[selectedTodoId]
-  )
-
   return (
     <DragDropContext onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       {renderColumns && isMobile ? (
@@ -1550,55 +1517,6 @@ export function DashboardBoard({
                 ))}
               </div>}
             </div>
-            {isFirstTaskOpenLoading ? (
-              <div id={`${mobileTabsId}-content`} className="flex h-full min-h-0 flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)] lg:overflow-hidden">
-                <div className={`min-w-0 shrink-0 p-4 sm:p-5 lg:min-h-0 lg:border-r lg:p-6 dark:border-[var(--border)] ${mobileCommentsOpen ? "max-lg:hidden" : ""}`}>
-                  <div className="space-y-5">
-                    <div className="space-y-3">
-                      <Skeleton className="h-4 w-20" />
-                      <Skeleton className="h-10 w-52" />
-                    </div>
-                    <div className="space-y-3">
-                      <Skeleton className="h-6 w-28" />
-                      <Skeleton className="h-16 w-full rounded-[2px]" />
-                    </div>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <Skeleton className="h-6 w-28" />
-                        <div className="flex gap-2">
-                          <Skeleton className="h-9 w-9 rounded-[2px]" />
-                          <Skeleton className="h-9 w-9 rounded-[2px]" />
-                        </div>
-                      </div>
-                      <Skeleton className="h-14 w-full rounded-[2px]" />
-                    </div>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <Skeleton className="h-6 w-24" />
-                        <div className="flex gap-2">
-                          <Skeleton className="h-9 w-9 rounded-[2px]" />
-                          <Skeleton className="h-9 w-9 rounded-[2px]" />
-                        </div>
-                      </div>
-                      <Skeleton className="h-2 w-full" />
-                      <Skeleton className="h-24 w-full rounded-[2px]" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className={`min-w-0 shrink-0 p-4 sm:p-5 lg:min-h-0 lg:p-6 ${mobileCommentsOpen ? "" : "max-lg:hidden"}`}>
-                  <div className="flex min-h-48 flex-col gap-4 lg:h-full lg:min-h-0">
-                    <Skeleton className="h-32 w-full rounded-[2px]" />
-                    {canAccessComments ? (
-                    <>
-                    <Skeleton className="flex-1 w-full rounded-[2px]" />
-                    <Skeleton className="h-12 w-full rounded-[2px]" />
-                    </>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            ) : (
             <div ref={taskScrollRef} id={`${mobileTabsId}-content`} role={canAccessComments ? "tabpanel" : undefined}
               aria-labelledby={canAccessComments ? `${mobileTabsId}-${mobileTaskTab}` : undefined}
               className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-y-auto overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
@@ -1673,6 +1591,7 @@ export function DashboardBoard({
                     </>
                   ) : null}
 
+                  {!selectedTodoIsSurvey ? <>
                   <TaskSubmissionsSection
                     selectedTodo={selectedTodo}
                     canUpload={canSubmitTaskResources && !selectedTaskLocked}
@@ -1712,10 +1631,15 @@ export function DashboardBoard({
                     onAddLink={(value) => handleAddWebLink(selectedTodo.id, value)}
                     onArchiveLink={(value) => handleArchiveLinkRequest(selectedTodo.id, value)}
                   />
+                  </> : null}
                   {supportsResearchTracking && canAccessComments ? (
                     <TaskResearchProgress
-                      key={selectedTodo.id}
+                      key={surveyListCacheKey}
                       taskId={selectedTodo.id}
+                      surveyEnabled={selectedTodoIsSurvey}
+                      initialSurveys={selectedTodo.surveys}
+                      cache={surveyListCache}
+                      cacheKey={surveyListCacheKey}
                       canEdit={isStudent && canChangeTaskState && !selectedTaskLocked}
                     />
                   ) : null}
@@ -1761,7 +1685,9 @@ export function DashboardBoard({
                 creatorNamesById={creatorNamesById}
                 comments={commentThreads[selectedTodo.id] ?? []}
                 submissions={submissionThreads[selectedTodo.id] ?? []}
-                isLoadingComments={isLoadingComments}
+                isLoadingComments={!hasLoadedComments && !hasCommentsError}
+                hasCommentsError={hasCommentsError}
+                onRetryComments={() => setCommentsFailedFor(null)}
                 isSavingComment={isSavingComment}
                 isEditingComments={isEditingComments}
                 commentDraft={commentDraft}
@@ -1815,7 +1741,6 @@ export function DashboardBoard({
                 onAssigneeChange={onAssigneeChange}
               />
             </div>
-            )}
           </DialogContent>
         ) : null}
       </Dialog>
