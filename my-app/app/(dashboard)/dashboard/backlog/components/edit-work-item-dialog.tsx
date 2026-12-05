@@ -7,6 +7,7 @@ import { CalendarIcon } from "lucide-react"
 import { getLocalDateString, getTrustedTodayDateString } from "@/lib/trusted-time"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
+import { isTaskDueDateAllowed, taskDueDateCalendar } from "@/lib/task-due-date"
 import {
   Dialog,
   DialogContent,
@@ -53,24 +54,6 @@ export function EditWorkItemDialog({
   onDueDateChange,
   onSave,
 }: EditWorkItemDialogProps) {
-  const normalizeDate = (date: Date) => {
-    const nextDate = new Date(date)
-    nextDate.setHours(0, 0, 0, 0)
-    return nextDate
-  }
-
-  const isBeforeStartDate = (date: Date) => {
-    if (!startDate) {
-      return false
-    }
-
-    return normalizeDate(date) < normalizeDate(startDate)
-  }
-
-  const isBeforeDate = (date: Date, minimumDate: Date) => {
-    return normalizeDate(date) < normalizeDate(minimumDate)
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[520px]">
@@ -108,7 +91,7 @@ export function EditWorkItemDialog({
                   onSelect={(date) => {
                     onStartDateChange(date)
 
-                    if (date && dueDate && isBeforeDate(dueDate, date)) {
+                    if (date && dueDate && !isTaskDueDateAllowed(date, dueDate)) {
                       onDueDateChange(undefined)
                     }
 
@@ -145,11 +128,12 @@ export function EditWorkItemDialog({
                   mode="single"
                   selected={dueDate}
                   onSelect={onDueDateChange}
-                  disabled={(date) => isPastDate(date) || isBeforeStartDate(date)}
+                  {...taskDueDateCalendar(startDate, dueDate)}
                   initialFocus
                 />
               </PopoverContent>
             </Popover>
+            <p className="text-xs text-muted-foreground">Due within one calendar month of the start date.</p>
           </div>
 
           <div className="space-y-2">

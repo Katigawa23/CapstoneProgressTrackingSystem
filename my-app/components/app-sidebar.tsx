@@ -79,7 +79,6 @@ const documentationItems: NavItem[] = [
 
 const groupItems: NavItem[] = [
   { title: "Members", href: "/dashboard/members", icon: Users },
-  { title: "Adviser", href: "/dashboard/advisers", icon: UserRoundCheck },
 ]
 
 function NavList({ items }: { items: NavItem[] }) {
@@ -229,6 +228,7 @@ export function AppSidebar({
   coordinatorMode = false,
   currentUserId,
   createProjectOpen,
+  initialCreateProgram,
   setCreateProjectOpen,
 }: {
   role: UserRole
@@ -237,6 +237,7 @@ export function AppSidebar({
   coordinatorMode?: boolean
   currentUserId?: string | null
   createProjectOpen: boolean
+  initialCreateProgram: string
   setCreateProjectOpen: (open: boolean) => void
 }) {
   const pathname = usePathname()
@@ -287,6 +288,8 @@ export function AppSidebar({
     initialProjects,
     initialTeam,
     createProjectOpen,
+    initialCreateProgram,
+    coordinatorMode,
     setCreateProjectOpen,
   })
   const limitRecentProjects = coordinatorMode || role === "faculty" || role === "admin"
@@ -299,13 +302,14 @@ export function AppSidebar({
     (item) => !coordinatorMode || item.href !== "/dashboard/backlog"
   ).map((item) => coordinatorMode && item.href === "/dashboard/board"
     ? { ...item, href: "/coordinator/board" } : item)
+  const isSuperAdmin = currentUserId === "tester-admin"
   const visibleDocumentationItems = filterItemsByRole(documentationItems, role).filter(
-    (item) => !coordinatorMode || item.href !== "/dashboard/archive"
+    (item) => !(coordinatorMode || isSuperAdmin) || item.href !== "/dashboard/archive"
   )
   const visibleProjectPickerArchiveItems = filterItemsByRole(
     [{ title: "Archive", href: "/dashboard/projects/archive", icon: Archive }],
     role
-  ).filter(() => coordinatorMode)
+  ).filter(() => coordinatorMode && !isSuperAdmin)
   const visibleGroupItems = filterItemsByRole(groupItems, role)
   const isCoordinatorGroupPickerPage = coordinatorMode && (pathname === "/coordinator" || pathname === "/coordinator/student-verification" || pathname === "/coordinator/completed-projects")
   const isProjectPickerPage =
@@ -319,7 +323,6 @@ export function AppSidebar({
     pathname === "/dashboard/coordinators" ||
     pathname === "/dashboard/faculty-verification"
   const canCreateProjectAccess = coordinatorMode
-  const isSuperAdmin = currentUserId === "tester-admin"
 
   return (
     <>

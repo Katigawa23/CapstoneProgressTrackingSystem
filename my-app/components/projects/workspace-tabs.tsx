@@ -6,7 +6,7 @@ import { getSelectedDashboardProjectId, PROJECT_CHANGE_EVENT, setDashboardProjec
 
 const workspacePaths = new Set([
   "/dashboard/board", "/coordinator/board", "/dashboard/roadmap", "/dashboard/backlog",
-  "/dashboard/journal", "/dashboard/milestones", "/dashboard/archive", "/dashboard/members", "/dashboard/advisers",
+  "/dashboard/journal", "/dashboard/milestones", "/dashboard/archive", "/dashboard/members",
 ])
 export const isWorkspaceTab = (path: string) => workspacePaths.has(path)
 

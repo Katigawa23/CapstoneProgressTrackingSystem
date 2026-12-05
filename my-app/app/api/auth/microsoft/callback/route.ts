@@ -11,6 +11,9 @@ import {
 import {
   AUTH_STATE_COOKIE,
   AUTH_USER_COOKIE,
+  createSurveyRespondentCookie,
+  SURVEY_RESPONDENT_COOKIE,
+  SURVEY_RESPONDENT_SESSION_MS,
   createUserCookieValue,
   getAuthCookieOptions,
   readStateCookieValue,
@@ -18,6 +21,8 @@ import {
 
 import { saveMicrosoftAccountLogin, getStoredUserRole, saveMicrosoftProfilePhoto } from "@backend/repositories/users-repository"
 import { createActiveSession } from "@/lib/server-active-session"
+import { getSurveySignInToken } from "@/lib/server-survey-respondent"
+import { isStiSurveyRespondent } from "@/lib/task-survey"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -53,6 +58,8 @@ export async function GET(request: NextRequest) {
 
   const code = url.searchParams.get("code")
   const state = url.searchParams.get("state")
+  const surveyRedirect = request.cookies.get("redirect_after_login")?.value
+  const surveyToken = getSurveySignInToken(surveyRedirect)
 
   try {
     const expectedState = readStateCookieValue(
@@ -67,6 +74,16 @@ export async function GET(request: NextRequest) {
 
     // âœ… exchange code â†’ user
     const { user, accessToken } = await redeemMicrosoftCode(request, code)
+
+    if (surveyToken && surveyRedirect) {
+      if (!isStiSurveyRespondent(user)) throw new Error("Only @alabang.sti.edu.ph Microsoft accounts can sign in")
+      const response = NextResponse.redirect(new URL(surveyRedirect, request.url))
+      response.cookies.set(SURVEY_RESPONDENT_COOKIE, createSurveyRespondentCookie(surveyToken, user),
+        getAuthCookieOptions(new Date(Date.now() + SURVEY_RESPONDENT_SESSION_MS)))
+      response.cookies.set(AUTH_STATE_COOKIE, "", { ...getAuthCookieOptions(), maxAge: 0 })
+      response.cookies.set("redirect_after_login", "", { ...getAuthCookieOptions(), maxAge: 0 })
+      return response
+    }
 
     // âœ… Check database for stored role (for testing: if admin edited role in DB, use it)
     const storedRole = await getStoredUserRole(user.id)
@@ -125,9 +142,9 @@ export async function GET(request: NextRequest) {
       ? "domain"
       : "callback"
 
-    const response = NextResponse.redirect(
-      new URL(`/?authError=${authError}`, request.url)
-    )
+    const errorUrl = new URL(surveyToken ? `/survey/${surveyToken}` : "/", request.url)
+    errorUrl.searchParams.set("authError", authError)
+    const response = NextResponse.redirect(errorUrl)
 
     response.cookies.set(AUTH_STATE_COOKIE, "", {
       ...getAuthCookieOptions(new Date(0)),
@@ -138,7 +155,7 @@ export async function GET(request: NextRequest) {
       path: "/",
       maxAge: 0,
     })
-    response.cookies.set(AUTH_USER_COOKIE, "", {
+    if (!surveyToken) response.cookies.set(AUTH_USER_COOKIE, "", {
       ...getAuthCookieOptions(new Date(0)),
       maxAge: 0,
     })

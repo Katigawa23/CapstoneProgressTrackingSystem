@@ -41,7 +41,6 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : ""
     if (message === "INVALID_FACULTY") return NextResponse.json({ error: "Only a registered faculty account can be assigned." }, { status: 400 })
     if (message === "INVALID_PROGRAM") return NextResponse.json({ error: "The selected program is invalid." }, { status: 400 })
-    if (message === "COORDINATOR_ALREADY_ASSIGNED" || message.includes("program_coordinator_one_program_per_faculty_idx")) return NextResponse.json({ error: "This faculty account is already assigned as coordinator of another program. Remove that assignment first." }, { status: 409 })
     return NextResponse.json({ error: message === "FORBIDDEN" ? "Superadmin access is required." : "Failed to assign coordinator." }, { status: message === "FORBIDDEN" ? 403 : 500 })
   }
 }

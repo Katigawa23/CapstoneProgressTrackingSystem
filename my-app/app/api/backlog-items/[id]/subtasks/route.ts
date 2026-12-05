@@ -13,6 +13,7 @@ import {
   validateDisplayName,
 } from "@/lib/text-validation"
 import {
+  BacklogDateRangeError,
   BacklogItemNameConflictError,
   createBacklogItem,
   isBacklogItemAssignedToAdviser,
@@ -136,6 +137,9 @@ export async function POST(
 
     return NextResponse.json({ item: persistedItem }, { status: 201 })
   } catch (error) {
+    if (error instanceof BacklogDateRangeError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     if (error instanceof BacklogItemNameConflictError) {
       return NextResponse.json({ error: error.message }, { status: 409 })
     }

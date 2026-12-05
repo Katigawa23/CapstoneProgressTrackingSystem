@@ -5,6 +5,7 @@ import path from "path"
 import { getPreferredStorageMode } from "@backend/config/storage-mode"
 import { getDb } from "@backend/db/connection"
 import { ensureResearchProgressSchema } from "../../my-app/lib/server-research-progress"
+import { isTaskDueDateAllowed, taskCalendarDate } from "../../my-app/lib/task-due-date"
 import {
   canUseLocalFileFallback,
   shouldFallbackToLocalStore,
@@ -147,6 +148,28 @@ export class BacklogPriorityLockedError extends Error {
 }
 
 export class BacklogWorkflowConflictError extends Error {}
+
+export class BacklogDateRangeError extends Error {}
+
+function validateTaskDates(start: string | null, due: string | null) {
+  if ((start !== null && !taskCalendarDate(start)) || (due !== null && !taskCalendarDate(due))) {
+    throw new BacklogDateRangeError("Enter valid task dates.")
+  }
+  if (due !== null && !isTaskDueDateAllowed(start, due)) {
+    throw new BacklogDateRangeError(start
+      ? "Choose a due date from the start date through one calendar month later."
+      : "Choose a due date from today through one calendar month later, or set a start date.")
+  }
+}
+
+function validateTaskDateUpdate(record: Pick<BacklogRecord, "start_date" | "due_date">, input: UpdateBacklogItemInput) {
+  const start = "startDate" in input ? input.startDate ?? null : record.start_date
+  const due = "dueDate" in input ? input.dueDate ?? null : record.due_date
+  if (taskCalendarDate(start) === taskCalendarDate(record.start_date) &&
+      taskCalendarDate(due) === taskCalendarDate(record.due_date) &&
+      (!start || taskCalendarDate(start)) && (!due || taskCalendarDate(due))) return
+  validateTaskDates(start, due)
+}
 
 export class BacklogResearchStorageError extends Error {
   constructor() {
@@ -1474,6 +1497,7 @@ export async function createBacklogItem(
   input: CreateBacklogItemInput,
   ownerUserId: string
 ) {
+  validateTaskDates(input.startDate, input.dueDate)
   return withBacklogStore(
     async () => {
       await ensureProjectExists(input.projectId, ownerUserId)
@@ -1948,17 +1972,20 @@ export async function updateBacklogItem(
       const parameters = [...values, ownerUserId, expectedStatus ?? null]
       let updatedRecord: BacklogRecord | undefined
 
-      if (workflowGuard) {
+      const editsDates = "startDate" in input || "dueDate" in input
+      if (workflowGuard || editsDates) {
         const client = await getDb().connect()
         try {
           await client.query("begin")
-          const project = await client.query(
-            "select id from projects where id = $1 and workflow_revision = $2 and not is_archived for update",
-            [workflowGuard.projectId, workflowGuard.revision]
-          )
-          if (!project.rowCount) throw new BacklogWorkflowConflictError("The project workflow changed. Refresh and try again.")
+          if (workflowGuard) {
+            const project = await client.query(
+              "select id from projects where id = $1 and workflow_revision = $2 and not is_archived for update",
+              [workflowGuard.projectId, workflowGuard.revision]
+            )
+            if (!project.rowCount) throw new BacklogWorkflowConflictError("The project workflow changed. Refresh and try again.")
+          }
 
-          if (workflowGuard.wipLimit !== undefined) {
+          if (workflowGuard?.wipLimit !== undefined) {
             const { rows: [capacity] } = await client.query<{ available: boolean }>(
               `select
                  exists (
@@ -1975,6 +2002,12 @@ export async function updateBacklogItem(
             )
           }
 
+          if (editsDates) {
+            const { rows: [current] } = await client.query<Pick<BacklogRecord, "start_date" | "due_date">>(
+              "select start_date, due_date from backlog where id=$1 for update", [id]
+            )
+            if (current) validateTaskDateUpdate(current, input)
+          }
           const result = await client.query<BacklogRecord>(statement, parameters)
           updatedRecord = result.rows[0]
           await client.query("commit")
@@ -2010,6 +2043,7 @@ export async function updateBacklogItem(
 
       const current = mapRecord(records[index])
       if (expectedStatus !== undefined && current.status !== expectedStatus) return null
+      if ("startDate" in input || "dueDate" in input) validateTaskDateUpdate(records[index], input)
       if (
         typeof input.description === "string" &&
         current.description.trim() &&

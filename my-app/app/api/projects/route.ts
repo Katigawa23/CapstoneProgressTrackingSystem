@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { isCapstoneProject } from "@/lib/capstone-calendar"
+import { getCoordinatorGroupType, isCapstoneProject } from "@/lib/capstone-calendar"
 import { canAssignStudentsToProgram } from "@/lib/server-student-program-access"
 import { getDb } from "@/lib/server-db"
 import { revalidateTag } from "next/cache"
@@ -101,9 +101,6 @@ export async function POST(request: Request) {
     const name = rawName.trim()
     let program = typeof body.program === "string" ? body.program.trim() : ""
     const syTerm = typeof body.syTerm === "string" ? body.syTerm.trim() : ""
-    const projectType = typeof body.projectType === "string" ? body.projectType.trim() : ""
-    const yearLevel = isCapstoneProject(projectType) ? "3rd Year"
-      : typeof body.yearLevel === "string" ? body.yearLevel.trim() : ""
     if (user.role === "faculty") {
       const assignedPrograms = await listAssignedCoordinatorProgramLabels(user.id)
       if (!assignedPrograms.length) {
@@ -116,6 +113,11 @@ export async function POST(request: Request) {
       }
       if (assignedProgram) program = assignedProgram
     }
+    const projectType = user.role === "faculty"
+      ? getCoordinatorGroupType(program)
+      : typeof body.projectType === "string" ? body.projectType.trim() : ""
+    const yearLevel = isCapstoneProject(projectType) ? "3rd Year"
+      : typeof body.yearLevel === "string" ? body.yearLevel.trim() : ""
     const members = Array.isArray(body.members)
       ? body.members.filter((member) => typeof member === "string" && member.trim())
       : []

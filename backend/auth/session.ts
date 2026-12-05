@@ -2,6 +2,10 @@ import { createHmac, timingSafeEqual } from "crypto"
 
 export const AUTH_STATE_COOKIE = "tracksphere_oauth_state"
 export const AUTH_USER_COOKIE = "tracksphere_auth_user"
+export const SURVEY_RESPONDENT_COOKIE = "tracksphere_survey_respondent"
+export const SURVEY_RESPONDENT_SESSION_MS = 24 * 60 * 60 * 1000
+
+type SurveyRespondent = { id: string; email: string }
 
 type AuthCookieUser = {
   id: string
@@ -99,6 +103,24 @@ export function createStateCookieValue(state: string) {
     state,
     expiresAt: Date.now() + 10 * 60 * 1000,
   })
+}
+
+export function createSurveyRespondentCookie(token: string, user: SurveyRespondent) {
+  if (!getSessionSecret()) throw new Error("Survey sign-in requires a signing secret")
+  return encodeSignedPayload({
+    token,
+    id: user.id,
+    email: user.email,
+    expiresAt: Date.now() + SURVEY_RESPONDENT_SESSION_MS,
+  })
+}
+
+export function readSurveyRespondentCookie(value: string | undefined, token: string): SurveyRespondent | null {
+  if (!value || !/^[\w-]+\.[\w-]+$/.test(value)) return null
+  const payload = decodeSignedPayload<SurveyRespondent & { token: string; expiresAt: number }>(value)
+  if (!payload || payload.token !== token || !Number.isFinite(payload.expiresAt) || payload.expiresAt <= Date.now() ||
+      typeof payload.id !== "string" || !payload.id || typeof payload.email !== "string") return null
+  return { id: payload.id, email: payload.email }
 }
 
 export function createUserCookieValue(user: {

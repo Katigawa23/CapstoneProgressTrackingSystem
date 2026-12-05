@@ -27,6 +27,7 @@ type ProjectRecord = {
   owner_email?: string | null
   assigned_adviser?: DashboardProject["assignedAdviser"]
   member_user_ids: string[]
+  member_project_roles?: Record<string, string>
   sprint_creator_user_ids: string[]
   project_name: string
   project_member: string[]
@@ -141,6 +142,9 @@ function normalizeRawProjectRecord(record: RawProjectRecord): ProjectRecord {
       : [],
     project_name:
       typeof record.project_name === "string" ? record.project_name : "",
+    member_project_roles: record.member_project_roles && typeof record.member_project_roles === "object"
+      ? Object.fromEntries(Object.entries(record.member_project_roles).filter(([, label]) => typeof label === "string"))
+      : {},
     project_member: Array.isArray(record.project_member)
       ? record.project_member.filter((member): member is string => typeof member === "string")
       : [],
@@ -268,7 +272,8 @@ export async function ensureProjectsSchema() {
       .then(() =>
         getDb().query(`
           alter table projects
-          add column if not exists member_user_ids text[] not null default '{}';
+          add column if not exists member_user_ids text[] not null default '{}',
+          add column if not exists member_project_roles jsonb not null default '{}';
         `)
       )
       .then(() =>
@@ -1666,6 +1671,7 @@ export async function listProjectMembers(
         email: string
         role: string
         can_create_sprint: boolean
+        project_role: string
         is_owner: boolean
       }>(
         `with project_scope as (
@@ -1710,7 +1716,8 @@ export async function listProjectMembers(
               coalesce(group_scope.sprint_creator_user_ids, project_scope.sprint_creator_user_ids)
             )
            end as can_create_sprint,
-           project_scope.owner_user_id = people.user_id as is_owner
+           project_scope.owner_user_id = people.user_id as is_owner,
+           coalesce(project_scope.member_project_roles ->> people.user_id, '') as project_role
          from project_people people
          cross join project_scope
          left join group_scope
@@ -1728,7 +1735,7 @@ export async function listProjectMembers(
         name: row.name,
         email: row.email,
         role: normalizeProjectMemberRole(row.role),
-        projectRole: "",
+        projectRole: row.project_role,
         canCreateSprint: row.can_create_sprint === true,
         isOwner: row.is_owner === true,
       }))
@@ -1754,11 +1761,42 @@ export async function listProjectMembers(
         name: project.project_member[index] ?? memberUserId,
         email: "",
         role: "student",
-        projectRole: "",
+        projectRole: project.member_project_roles?.[memberUserId] ?? "",
         canCreateSprint: project.sprint_creator_user_ids.includes(memberUserId),
         isOwner: false,
       }))
     }
+  )
+}
+
+export async function updateOwnProjectRole(projectId: string, userId: string, label: string) {
+  return withProjectStore(
+    async () => {
+      const result = await getDb().query(
+        `update projects
+         set member_project_roles = case when $3::text = ''
+           then member_project_roles - $2::text
+           else jsonb_set(member_project_roles, array[$2::text], to_jsonb($3::text))
+         end
+         where id = $1 and $2 = any(member_user_ids) and owner_user_id <> $2
+           and not is_archived and repository_published_at is null`,
+        [projectId, userId, label]
+      )
+      return Boolean(result.rowCount)
+    },
+    async () => {
+      const records = await readFileRecords()
+      const project = records.find((record) => record.id === projectId && !record.is_archived &&
+        record.owner_user_id !== userId && record.member_user_ids.includes(userId))
+      if (!project) return false
+      const roles = { ...project.member_project_roles }
+      if (label) roles[userId] = label
+      else delete roles[userId]
+      project.member_project_roles = roles
+      await writeFileRecords(records)
+      return true
+    },
+    false
   )
 }
 

@@ -36,6 +36,51 @@ test('unassigned coordinator tester gets no selectable programs', async () => {
   assert.deepEqual(result.options, [options[1]])
 })
 
+test('assigning the same faculty to two programs preserves both assignments', async () => {
+  const assignments = new Map()
+  const notifications = []
+  const db = {
+    async query(sql, args) {
+      if (!args) {
+        assert.match(sql, /drop index if exists program_coordinator_one_program_per_faculty_idx/i)
+        assert.doesNotMatch(sql, /delete from program_coordinator_assignments/i)
+        return { rows: [] }
+      }
+      if (sql.includes('as valid_program')) {
+        assert.doesNotMatch(sql, /assigned_elsewhere/i)
+        return { rows: [{ valid_program: true, valid_faculty: true }] }
+      }
+      return { rows: [...assignments].filter(([, faculty]) => faculty === args[0]).map(([label]) => ({ label })) }
+    },
+    async connect() {
+      return {
+        async query(sql, args) {
+          if (sql.includes('select label')) return { rows: [{ label: args[0] }] }
+          if (sql.includes('select faculty_user_id')) return { rows: [] }
+          if (sql.includes('insert into program_coordinator_assignments')) {
+            assignments.set(args[0], args[1])
+            return { rows: [{ updated_at: '2026-12-04T00:00:00Z' }] }
+          }
+          return { rows: [] }
+        },
+        release() {},
+      }
+    },
+  }
+  const { assignProgramCoordinator, listAssignedCoordinatorProgramLabels } = loadRoute('../lib/server-coordinator-assignments.ts', {
+    '@/lib/server-db': { getDb: () => db },
+    '@/lib/server-project-configuration': { listProjectConfigurationOptions: async () => [] },
+    '@backend/repositories/users-repository': { ensureMicrosoftLoginSchema: async () => undefined },
+    '@/lib/server-notification-repository': { createNotification: async (notification) => notifications.push(notification) },
+  })
+
+  await assignProgramCoordinator('BSIT', 'faculty-1', 'admin')
+  await assignProgramCoordinator('BSHM', 'faculty-1', 'admin')
+  assert.deepEqual(await listAssignedCoordinatorProgramLabels('faculty-1'), ['BSIT', 'BSHM'])
+  assert.equal(notifications.length, 2)
+  assert.ok(notifications.every(({ recipientUserId }) => recipientUserId === 'faculty-1'))
+})
+
 test('group creation reports expired sessions and invalid form data accurately', async () => {
   let authenticated = false
   const { POST } = loadRoute('../app/api/projects/route.ts', {
@@ -100,7 +145,7 @@ test('a failed group sync rolls back the project insert on the same database con
   assert.ok(!calls.includes('commit'))
 })
 
-test('group creation requires a research approach only for Thesis', async () => {
+test('coordinator group type follows the assigned program and only Thesis requires a research approach', async () => {
   const candidates = []
   const { POST } = loadRoute('../app/api/projects/route.ts', {
     'node:crypto': { randomUUID: () => 'test-request-id' },
@@ -117,26 +162,27 @@ test('group creation requires a research approach only for Thesis', async () => 
     '@/lib/rbac': { isUserRole: () => true, canCreateProject: () => true },
     '@/lib/server-coordinator-assignments': {
       isAssignedCoordinator: async () => true,
-      listAssignedCoordinatorProgramLabels: async () => ['HM'],
+      listAssignedCoordinatorProgramLabels: async () => ['HM', 'BS Information Technology'],
     },
     '@/lib/text-validation': { hasInvalidTaskTitleCharacters: () => false, validateDisplayName: () => null },
     '@/lib/server-project-email-events': { notifyProjectEmailEvent: async () => {} },
-    '@/lib/capstone-calendar': { isCapstoneProject: (value) => /\bcapstone\b/i.test(value) },
+    '@/lib/capstone-calendar': loadRoute('../lib/capstone-calendar.ts', {}),
     '@backend/repositories/projects-repository': {
       createProject: async (input) => { candidates.push(input); return { id: 'group' } },
     },
   })
-  const submit = (projectType, researchApproach) => POST({ json: async () => ({
+  const submit = (program, projectType, researchApproach) => POST({ json: async () => ({
     name: 'Study group', yearLevel: '4', syTerm: 'First term', members: ['Student'],
-    projectType, researchApproach,
+    program, projectType, researchApproach,
   }) })
-  assert.equal((await submit('Thesis')).status, 400)
-  assert.equal((await submit('Thesis', 'Quantitative')).status, 201)
-  assert.equal((await submit('Thesis', 'Mixed Methods')).status, 201)
-  assert.equal((await submit('Capstone', 'Qualitative')).status, 201)
+  assert.equal((await submit('HM', 'Capstone')).status, 400)
+  assert.equal((await submit('HM', 'Capstone', 'Quantitative')).status, 201)
+  assert.equal((await submit('HM', undefined, 'Mixed Methods')).status, 201)
+  assert.equal((await submit('BS Information Technology', 'Thesis')).status, 201)
   assert.deepEqual(candidates.map((candidate) => candidate.researchApproach), ['Quantitative', 'Mixed Methods', undefined])
   assert.deepEqual(candidates.map((candidate) => candidate.yearLevel), ['4', '4', '3rd Year'])
-  assert.deepEqual(candidates.map((candidate) => candidate.program), ['HM', 'HM', 'HM'])
+  assert.deepEqual(candidates.map((candidate) => candidate.program), ['HM', 'HM', 'BS Information Technology'])
+  assert.deepEqual(candidates.map((candidate) => candidate.projectType), ['Thesis', 'Thesis', 'Capstone'])
 })
 
 test('coordinator lookup passes the selected program and applies faculty filtering before pagination', async () => {

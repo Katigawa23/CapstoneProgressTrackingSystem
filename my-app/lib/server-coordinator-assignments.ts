@@ -27,18 +27,7 @@ async function ensureSchema() {
       );
       create index if not exists program_coordinator_faculty_idx
       on program_coordinator_assignments(faculty_user_id);
-      delete from program_coordinator_assignments older_assignment
-      using program_coordinator_assignments newer_assignment
-      where older_assignment.faculty_user_id = newer_assignment.faculty_user_id
-        and (
-          older_assignment.updated_at < newer_assignment.updated_at
-          or (
-            older_assignment.updated_at = newer_assignment.updated_at
-            and older_assignment.program_option_id::text < newer_assignment.program_option_id::text
-          )
-        );
-      create unique index if not exists program_coordinator_one_program_per_faculty_idx
-      on program_coordinator_assignments(faculty_user_id);
+      drop index if exists program_coordinator_one_program_per_faculty_idx;
       update users
       set role = 'faculty'
       where microsoft_user_id = 'tester-coordinator';
@@ -77,21 +66,16 @@ export async function listCoordinatorAssignments(): Promise<CoordinatorAssignmen
 
 export async function assignProgramCoordinator(programId: string, facultyUserId: string, assignedBy: string) {
   await ensureSchema()
-  const validation = await getDb().query<{ valid_program: boolean; valid_faculty: boolean; assigned_elsewhere: boolean }>(`
+  const validation = await getDb().query<{ valid_program: boolean; valid_faculty: boolean }>(`
     select
       exists(select 1 from project_configuration_options where id = $1 and category = 'program') as valid_program,
       exists(
         select 1 from users where microsoft_user_id = $2
         and lower(role) in ('faculty', 'adviser') and faculty_verification_status='approved'
-      ) as valid_faculty,
-      exists(
-        select 1 from program_coordinator_assignments
-        where faculty_user_id = $2 and program_option_id <> $1
-      ) as assigned_elsewhere
+      ) as valid_faculty
   `, [programId, facultyUserId])
   if (!validation.rows[0]?.valid_program) throw new Error("INVALID_PROGRAM")
   if (!validation.rows[0]?.valid_faculty) throw new Error("INVALID_FACULTY")
-  if (validation.rows[0]?.assigned_elsewhere) throw new Error("COORDINATOR_ALREADY_ASSIGNED")
   const client = await getDb().connect()
   let previousUserId: string | undefined
   let eventId = ""

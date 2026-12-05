@@ -1,5 +1,4 @@
 import { Draggable, Droppable } from "@hello-pangea/dnd"
-import { Ellipsis } from "lucide-react"
 import { isSuperAdminViewer } from "@backend/auth/access-control"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -67,14 +66,6 @@ export function DashboardColumn({
                     ({todos.length}{column.wipLimit === undefined ? "" : `/${column.wipLimit}`})
                   </span>
                 </CardTitle>
-
-                <button
-                  type="button"
-                  aria-label={`${column.title} actions`}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-[background-color,color] duration-200 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-[var(--surface-hover)] dark:hover:text-slate-200"
-                >
-                  <Ellipsis className="h-4 w-4" />
-                </button>
               </div>
             </div>
 

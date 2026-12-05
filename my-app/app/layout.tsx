@@ -5,8 +5,7 @@ export const metadata: Metadata = {
   title: "TrackSphere",
   description: "TrackSphere helps students and advisers manage capstone milestones, collaboration, and project progress in one place.",
   icons: {
-    icon: "/logoTS.png",
-    shortcut: "/logoTS.png",
+    icon: { url: "/tracksphere-logo.svg?v=wordmark", type: "image/svg+xml" },
     apple: "/logoTS.png",
   },
 }

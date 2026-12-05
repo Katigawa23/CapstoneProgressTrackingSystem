@@ -169,7 +169,7 @@ function AccessDenied({ role }: { role: UserRole }) {
   )
 }
 
-export const OpenProjectCreationContext = React.createContext<(() => void) | null>(null)
+export const OpenProjectCreationContext = React.createContext<((program?: string) => void) | null>(null)
 
 export function DashboardLayoutClient({
   children,
@@ -190,7 +190,11 @@ export function DashboardLayoutClient({
   const [session, setSession] = React.useState<AuthSession | null>(initialAuthSession)
   const [authLoading, setAuthLoading] = React.useState(!initialAuthSession)
   const [createProjectOpen, setCreateProjectOpen] = React.useState(false)
-  const openProjectCreation = React.useCallback(() => setCreateProjectOpen(true), [])
+  const [initialCreateProgram, setInitialCreateProgram] = React.useState("")
+  const openProjectCreation = React.useCallback((program = "") => {
+    setInitialCreateProgram(program)
+    setCreateProjectOpen(true)
+  }, [])
   const activeSessionIdentityRef = React.useRef<string | null>(null)
   const sessionInitializedRef = React.useRef(false)
   React.useEffect(() => {
@@ -334,7 +338,11 @@ export function DashboardLayoutClient({
           initialTeam={initialTeam}
           coordinatorMode={coordinatorMode}
           createProjectOpen={coordinatorMode && createProjectOpen}
-          setCreateProjectOpen={setCreateProjectOpen}
+          initialCreateProgram={initialCreateProgram}
+          setCreateProjectOpen={(open) => {
+            if (!open) setInitialCreateProgram("")
+            setCreateProjectOpen(open)
+          }}
         />}
 
         <SidebarInset className={`min-w-0 bg-gradient-to-br from-slate-50 to-[color:rgba(var(--brand-primary-rgb),0.08)] pt-16 dark:from-background dark:to-background ${isProfilePage ? "min-h-dvh" : "h-dvh overflow-hidden"}`}>

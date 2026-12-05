@@ -8,6 +8,7 @@ import { getLocalDateString, getTrustedTodayDateString } from "@/lib/trusted-tim
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
+import { isTaskDueDateAllowed, taskDueDateCalendar } from "@/lib/task-due-date"
 import {
   Dialog,
   DialogContent,
@@ -99,26 +100,8 @@ export function CreateWorkItemDialog({
     }
   }, [open])
 
-  const normalizeDate = (date: Date) => {
-    const nextDate = new Date(date)
-    nextDate.setHours(0, 0, 0, 0)
-    return nextDate
-  }
-
   const isPastDate = (date: Date) => {
     return getLocalDateString(date) < getTrustedTodayDateString()
-  }
-
-  const isBeforeStartDate = (date: Date) => {
-    if (!startDate) {
-      return false
-    }
-
-    return normalizeDate(date) < normalizeDate(startDate)
-  }
-
-  const isBeforeDate = (date: Date, minimumDate: Date) => {
-    return normalizeDate(date) < normalizeDate(minimumDate)
   }
 
   React.useEffect(() => {
@@ -214,7 +197,7 @@ export function CreateWorkItemDialog({
                       onSelect={(date) => {
                         onStartDateChange(date)
 
-                        if (date && dueDate && isBeforeDate(dueDate, date)) {
+                        if (date && dueDate && !isTaskDueDateAllowed(date, dueDate)) {
                           onDueDateChange(undefined)
                         }
 
@@ -262,11 +245,12 @@ export function CreateWorkItemDialog({
                         onDueDateChange(date)
                         setDueDateOpen(false)
                       }}
-                      disabled={(date) => isPastDate(date) || isBeforeStartDate(date)}
+                      {...taskDueDateCalendar(startDate, dueDate)}
                       initialFocus
                     />
                   </PopoverContent>
                 </Popover>
+                <p className="text-xs text-muted-foreground">Due within one calendar month of the start date.</p>
               </div>
 
               <div className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_120px]">

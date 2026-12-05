@@ -180,11 +180,14 @@ export async function saveAnnouncement(actor: Actor, publisher: Publisher, id: s
   const roles = input.roles.length ? input.roles : allowedRoles
   await ensureSchema()
   const targets = await getAnnouncementTargets(actor, publisher)
+  const coordinatorProgram = input.program
+    ? targets.programs.find((label) => label.toLowerCase() === input.program?.toLowerCase())
+    : targets.programs.length === 1 ? targets.programs[0] : undefined
   if (publisher === "Coordinator" && (input.groupId
     ? !targets.groups.some((group) => group.id === input.groupId)
-    : targets.programs.length !== 1)) return false
+    : !coordinatorProgram)) return false
   if (publisher === "Super Admin" && (input.groupId || (input.program && !targets.programs.includes(input.program)))) return false
-  const program = publisher === "Super Admin" ? input.program : input.groupId ? null : targets.programs[0]
+  const program = publisher === "Super Admin" ? input.program : input.groupId ? null : coordinatorProgram
   if (!input.draft) await ensureNotificationSchema()
   const db = await getDb().connect()
   try {
