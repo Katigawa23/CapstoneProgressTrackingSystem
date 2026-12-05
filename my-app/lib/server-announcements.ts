@@ -86,9 +86,10 @@ function ensureSchema() {
 
 export async function getAnnouncementPublisher(actor: Actor): Promise<Publisher | null> {
   if (actor.role === "admin" && isSuperAdminViewer(actor.id)) return "Super Admin"
+  if (actor.role === "faculty" && await isAssignedCoordinator(actor.id)) return "Coordinator"
   if (process.env.NODE_ENV === "production" && actor.id.startsWith("tester-")) return null
   if (actor.role === "admin") return "Super Admin"
-  if (actor.role === "faculty" && (actor.id === "tester-coordinator" || await isAssignedCoordinator(actor.id))) return "Coordinator"
+  if (actor.role === "faculty" && actor.id === "tester-coordinator") return "Coordinator"
   return null
 }
 
