@@ -1,3 +1,5 @@
+import Link from "next/link"
+import { useRef, useState } from "react"
 import {
   AlertTriangle,
   CalendarClock,
@@ -10,9 +12,10 @@ import {
 } from "lucide-react"
 
 import { AvatarNameTooltip } from "@/components/ui/avatar"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import type { DashboardProject } from "@/lib/projects"
-import { progressStatus, roadmapStatuses } from "@/lib/roadmap-progress"
-import type { BacklogApiItem } from "../types"
+import { progressStatus, roadmapStatuses, type RoadmapTask } from "@/lib/roadmap-progress"
 
 const cardClass =
   "min-w-0 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5"
@@ -33,17 +36,23 @@ function EmptyState({ children }: { children: React.ReactNode }) {
   return <p className="mt-3 rounded-xl border border-dashed border-border bg-muted/30 px-4 py-5 text-sm text-muted-foreground">{children}</p>
 }
 
-export function CoordinatorRoadmapOverview({ project, items }: {
+export function CoordinatorRoadmapOverview({ project, items, boardPath }: {
   project: DashboardProject
-  items: BacklogApiItem[]
+  items: RoadmapTask[]
+  boardPath: string
 }) {
+  const [selectedStatusId, setSelectedStatusId] = useState<string | null>(null)
+  const statusTrigger = useRef<HTMLButtonElement>(null)
   const now = new Date()
   const rootItems = items.filter((item) => !item.parentId)
   const statusCards = roadmapStatuses.map((style) => ({
     ...style,
-    value: rootItems.filter((item) => progressStatus(item.status) === style.id).length,
+    tasks: rootItems.filter((item) => progressStatus(item.status) === style.id)
+      .sort((a, b) => new Date(b.completedAt ?? b.createdAt ?? 0).getTime() -
+        new Date(a.completedAt ?? a.createdAt ?? 0).getTime()),
   }))
-  const largestStatusCount = Math.max(1, ...statusCards.map((status) => status.value))
+  const largestStatusCount = Math.max(1, ...statusCards.map((status) => status.tasks.length))
+  const selectedStatus = statusCards.find(({ id }) => id === selectedStatusId)
 
   const upcomingDeadlines = rootItems
     .filter((item) => item.dueDate && item.status !== "completed" && new Date(item.dueDate) >= now)
@@ -83,18 +92,60 @@ export function CoordinatorRoadmapOverview({ project, items }: {
       <section className={cardClass}>
         <SectionHeading icon={FileCheck2} title="Tasks per status" description="Current distribution of all group tasks." />
         <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+          <TooltipProvider delayDuration={250}>
           {statusCards.map((status) => (
-            <div key={status.label} className="rounded-xl border border-border bg-muted/30 p-3">
-              <div className="flex flex-col gap-1">
-                <p className={`flex items-center gap-2 text-xs font-semibold sm:text-sm ${status.text}`}><span className={`size-2 shrink-0 rounded-full ${status.color}`} aria-hidden="true" />{status.label}</p>
-                <p className="text-2xl font-semibold tabular-nums text-foreground">{status.value}</p>
-              </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-[var(--surface-hover)]">
-                <div className={`h-full rounded-full ${status.color}`} style={{ width: `${(status.value / largestStatusCount) * 100}%` }} />
-              </div>
-            </div>
+            <Tooltip key={status.id}>
+              <TooltipTrigger asChild>
+              <button type="button" aria-haspopup="dialog" className="min-w-0 rounded-xl border border-border bg-muted/30 p-3 text-left hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={(event) => {
+                  statusTrigger.current = event.currentTarget
+                  setSelectedStatusId(status.id)
+                }}>
+              <span className="flex flex-col gap-1">
+                <span className={`flex items-center gap-2 text-xs font-semibold sm:text-sm ${status.text}`}><span className={`size-2 shrink-0 rounded-full ${status.color}`} aria-hidden="true" />{status.label}</span>
+                <span className="text-2xl font-semibold tabular-nums text-foreground">{status.tasks.length}</span>
+              </span>
+              <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-[var(--surface-hover)]">
+                <span className={`block h-full rounded-full ${status.color}`} style={{ width: `${(status.tasks.length / largestStatusCount) * 100}%` }} />
+              </span>
+              </button>
+              </TooltipTrigger>
+              <TooltipContent sideOffset={6} className="max-w-64 text-left">
+                {status.tasks.length ? (
+                  <>
+                    <ul className="list-disc space-y-1 pl-4">
+                      {status.tasks.slice(0, 4).map((task) => <li key={task.id} className="break-words">{task.title}</li>)}
+                    </ul>
+                    {status.tasks.length > 4 ? <p className="mt-1">+{status.tasks.length - 4} more · Click to view all</p> : null}
+                  </>
+                ) : "No tasks in this status."}
+              </TooltipContent>
+            </Tooltip>
           ))}
+          </TooltipProvider>
         </div>
+        <Dialog open={Boolean(selectedStatus)} onOpenChange={(open) => { if (!open) setSelectedStatusId(null) }}>
+          <DialogContent className="flex max-h-[70dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md"
+            onCloseAutoFocus={(event) => {
+              if (!statusTrigger.current?.isConnected) return
+              event.preventDefault()
+              statusTrigger.current.focus({ preventScroll: true })
+            }}>
+            <header className="space-y-1 border-b px-4 py-3 pr-12">
+              <DialogTitle>{selectedStatus?.label ?? "Tasks"}</DialogTitle>
+              <DialogDescription>{selectedStatus?.tasks.length ?? 0} tasks in this status</DialogDescription>
+            </header>
+            <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-1">
+              {selectedStatus?.tasks.length ? selectedStatus.tasks.map((task) => (
+                <Link key={task.id} href={{ pathname: boardPath, query: { projectId: project.id, taskId: task.id } }}
+                  className="block break-words border-b px-1 py-2.5 text-sm last:border-0 hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => setSelectedStatusId(null)}>
+                  {task.title}
+                </Link>
+              )) : <p className="py-3 text-sm text-muted-foreground">No tasks in this status.</p>}
+            </div>
+          </DialogContent>
+        </Dialog>
       </section>
 
       <div className="grid gap-5 xl:grid-cols-2">
@@ -111,18 +162,18 @@ export function CoordinatorRoadmapOverview({ project, items }: {
         </section>
 
         <section className={cardClass}>
-          <SectionHeading icon={CircleCheck} title="Completed milestones" description="Completed tasks in this group." />
+          <SectionHeading icon={CircleCheck} title="Completed tasks" description="Completed tasks in this group." />
           <div className="mt-3 space-y-2.5">
-            {!completedMilestones.length ? <EmptyState>No completed milestones yet.</EmptyState> : completedMilestones.map((item) => (
+            {!completedMilestones.length ? <EmptyState>No completed tasks yet.</EmptyState> : completedMilestones.map((item) => (
               <div key={item.id} className="flex gap-3 rounded-lg border border-border bg-muted/25 px-3 py-2.5"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" /><div className="min-w-0 wrap-break-word"><p className="font-medium">{item.title}</p><p className="mt-1 text-xs text-muted-foreground">Target date {formatDate(item.dueDate ?? item.createdAt)}</p></div></div>
             ))}
           </div>
         </section>
 
         <section className={cardClass}>
-          <SectionHeading icon={AlertTriangle} title="Delayed tasks" description="Incomplete tasks past their deadline." tone="danger" />
+          <SectionHeading icon={AlertTriangle} title="Overdue tasks" description="Incomplete tasks past their deadline." tone="danger" />
           <div className="mt-3">
-            {!delayedTasks.length ? <EmptyState>No delayed tasks.</EmptyState> : delayedTasks.map((item) => {
+            {!delayedTasks.length ? <EmptyState>No overdue tasks.</EmptyState> : delayedTasks.map((item) => {
               const daysLate = Math.max(1, Math.ceil((now.getTime() - new Date(item.dueDate!).getTime()) / 86_400_000))
               return (
                 <div key={item.id} className="border-b border-slate-100 py-2 last:border-0 dark:border-[var(--border)]">
