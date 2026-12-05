@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import type { CapstoneSchedule } from "@/lib/capstone-calendar"
 import type { DashboardProject } from "@/lib/projects"
@@ -61,9 +61,9 @@ export function RoadmapTaskData({ project, initialItems, schedule, phase, boardP
     return phase === "capstone2" ? capstone2 : !capstone2
   }) : items
 
-  return <>
-    <CoordinatorRoadmapChart key={phase} project={project} boardPath={boardPath}
+  return <Fragment key={phase}>
+    <CoordinatorRoadmapChart project={project} boardPath={boardPath}
       phaseStart={phase === "capstone2" ? schedule?.resumedAt ?? undefined : undefined} items={visible} />
-    <CoordinatorRoadmapOverview project={project} items={visible} />
-  </>
+    <CoordinatorRoadmapOverview project={project} items={visible} boardPath={boardPath} />
+  </Fragment>
 }

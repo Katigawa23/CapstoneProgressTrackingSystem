@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useEffectEvent, useRef, useState } from "react"
-import { FileText, Link2, MoreHorizontal, Pin, Plus } from "lucide-react"
+import Link from "next/link"
+import { ArrowLeft, FileText, Link2, MoreHorizontal, Pin, Plus } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -257,6 +258,12 @@ export function AnnouncementFeed({ initialAnnouncements, initialVersion, publish
   return (
     <section className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl space-y-4 px-1 pb-7">
+        <Button asChild variant="outline" size="sm">
+          <Link href={publisher === "Coordinator" ? "/coordinator" : "/dashboard"}>
+            <ArrowLeft aria-hidden="true" />
+            Back to dashboard
+          </Link>
+        </Button>
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-semibold">Announcements</h1>

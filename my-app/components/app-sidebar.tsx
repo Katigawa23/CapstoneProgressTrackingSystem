@@ -81,6 +81,8 @@ const groupItems: NavItem[] = [
   { title: "Members", href: "/dashboard/members", icon: Users },
 ]
 
+const announcementsItem: NavItem = { title: "Announcements", href: "/dashboard/announcements", icon: Megaphone }
+
 function NavList({ items }: { items: NavItem[] }) {
   const unreadAnnouncements = useNotificationCenter()?.snapshot?.unreadAnnouncementIds.length ?? 0
   const workspace = React.useContext(WorkspaceTabsContext)
@@ -95,7 +97,7 @@ function NavList({ items }: { items: NavItem[] }) {
 
   return (
     <SidebarMenu>
-      {items.map((item) => {
+      {[...items].sort((a, b) => a.title.localeCompare(b.title, "en")).map((item) => {
         const active = item.external ? false : pathname === item.href
         const hasActiveChild =
           item.children?.some((child) => pathname === child.href || pathname.startsWith(`${child.href}/`)) ?? false
@@ -461,6 +463,7 @@ export function AppSidebar({
                             href: "/dashboard/coordinators",
                             icon: UserCog,
                           },
+                          ...(coordinatorMode ? [] : [announcementsItem]),
                         ]}
                       />
                     </SidebarGroupContent>
@@ -473,6 +476,7 @@ export function AppSidebar({
                   <NavList items={[
                     { title: "Student Verification", href: "/coordinator/student-verification", icon: UserRoundCheck },
                     { title: "Completed Projects", href: "/coordinator/completed-projects", icon: FolderCheck },
+                    announcementsItem,
                   ]} />
                 </SidebarGroupContent>
               </SidebarGroup> : null}
@@ -512,17 +516,15 @@ export function AppSidebar({
 
             </>
           )}
-          {!coordinatorMode && (role === "student" || role === "faculty") && isProjectPickerPage && (
+          {!coordinatorMode && !isSuperAdmin && isProjectPickerPage && (
             <SidebarGroup>
               <SidebarGroupContent>
-                <NavList items={[{ title: "Project Library", href: "/dashboard/project-repository", icon: BookOpen }]} />
-              </SidebarGroupContent>
-            </SidebarGroup>
-          )}
-          {isProjectPickerPage && (
-            <SidebarGroup>
-              <SidebarGroupContent>
-                <NavList items={[{ title: "Announcements", href: "/dashboard/announcements", icon: Megaphone }]} />
+                <NavList items={[
+                  ...(role === "student" || role === "faculty"
+                    ? [{ title: "Project Library", href: "/dashboard/project-repository", icon: BookOpen }]
+                    : []),
+                  announcementsItem,
+                ]} />
               </SidebarGroupContent>
             </SidebarGroup>
           )}
