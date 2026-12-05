@@ -12,7 +12,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Tooltip,
   TooltipContent,
@@ -37,30 +39,53 @@ function getInitials(name: string) {
 
 export default function DashboardProjectArchivePage() {
   const [searchValue, setSearchValue] = React.useState("")
+  const [archiveTab, setArchiveTab] = React.useState<"archived" | "failed">("archived")
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
   const [archivedProjects, setArchivedProjects] = React.useState<DashboardArchivedProject[]>([])
   const [pendingRestore, setPendingRestore] = React.useState<DashboardArchivedProject[]>([])
+  const [remarksProject, setRemarksProject] = React.useState<DashboardArchivedProject | null>(null)
+  const remarksTrigger = React.useRef<HTMLButtonElement>(null)
   const [restoring, setRestoring] = React.useState(false)
   const restoreInFlight = React.useRef(false)
   const [errorMessage, setErrorMessage] = React.useState("")
+  const [loadingArchive, setLoadingArchive] = React.useState(true)
+  const [archiveLoadError, setArchiveLoadError] = React.useState("")
+  const [archiveLoadAttempt, setArchiveLoadAttempt] = React.useState(0)
 
-  const syncArchivedProjects = React.useCallback(async () => {
-    const response = await fetch("/api/projects/archive", { cache: "no-store" })
-    const payload = (await response.json().catch(() => ({}))) as {
-      projects?: DashboardArchivedProject[]
-      error?: string
+  const syncArchivedProjects = React.useCallback(async (signal: AbortSignal) => {
+    try {
+      const response = await fetch("/api/projects/archive", { cache: "no-store", signal })
+      const payload = (await response.json()) as {
+        projects?: DashboardArchivedProject[]
+        error?: string
+      }
+      if (signal.aborted) return
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          setArchivedProjects([])
+          setSelectedIds([])
+        }
+        setArchiveLoadError(payload.error ?? "Could not load archived projects.")
+        return
+      }
+      if (!Array.isArray(payload.projects)) {
+        setArchiveLoadError("Could not load archived projects.")
+        return
+      }
+      setArchiveLoadError("")
+      setArchivedProjects(payload.projects)
+    } catch {
+      if (!signal.aborted) setArchiveLoadError("Could not connect to TrackSphere. Try loading the archive again.")
+    } finally {
+      if (!signal.aborted) setLoadingArchive(false)
     }
-    if (!response.ok) {
-      setErrorMessage(payload.error ?? "Failed to load archived projects.")
-      return
-    }
-    setErrorMessage("")
-    setArchivedProjects(Array.isArray(payload.projects) ? payload.projects : [])
   }, [])
 
   React.useEffect(() => {
-    void syncArchivedProjects()
-  }, [syncArchivedProjects])
+    const controller = new AbortController()
+    void syncArchivedProjects(controller.signal)
+    return () => controller.abort()
+  }, [archiveLoadAttempt, syncArchivedProjects])
 
   const projectKeys = React.useMemo(() => {
     return new Map(
@@ -71,30 +96,35 @@ export default function DashboardProjectArchivePage() {
     )
   }, [archivedProjects])
 
-  const visibleProjects = React.useMemo(() => {
+  const failed = archiveTab === "failed"
+  const tabProjects = archivedProjects.filter((project) => Boolean(project.failureRemarks) === failed)
+  const visibleProjects = (() => {
     const query = searchValue.trim().toLowerCase()
 
     if (!query) {
-      return archivedProjects
+      return tabProjects
     }
 
-    return archivedProjects.filter((project) =>
+    return tabProjects.filter((project) =>
       [
         projectKeys.get(project.id) ?? getDashboardProjectCode(project),
         project.name,
         project.projectType || "No project type",
         project.archivedBy ?? "Unknown user",
+        project.program,
+        project.syTerm,
+        project.failureRemarks ?? "",
       ]
         .some((value) => value.toLowerCase().includes(query))
     )
-  }, [archivedProjects, projectKeys, searchValue])
-  const allVisibleIds = visibleProjects.map((project) => project.id)
+  })()
+  const allVisibleIds = failed ? [] : visibleProjects.map((project) => project.id)
   const allVisibleSelected =
     allVisibleIds.length > 0 &&
     allVisibleIds.every((id) => selectedIds.includes(id))
   const someVisibleSelected =
     allVisibleIds.some((id) => selectedIds.includes(id)) && !allVisibleSelected
-  const selectedProjects = visibleProjects.filter((project) => selectedIds.includes(project.id))
+  const selectedProjects = failed ? [] : visibleProjects.filter((project) => selectedIds.includes(project.id))
   const handleRestoreProject = React.useCallback(
     async (projectId: string) => {
       const requestRestore = async (memberIds: string[]) => {
@@ -194,7 +224,24 @@ export default function DashboardProjectArchivePage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-[2px] border border-slate-200 bg-white shadow-xs dark:border-[var(--border)] dark:bg-[var(--card)]">
+      <Tabs value={archiveTab} onValueChange={(value) => {
+        setArchiveTab(value === "failed" ? "failed" : "archived")
+        setSelectedIds([])
+      }}>
+      <TabsList variant="line" aria-label="Project archive">
+        <TabsTrigger value="archived">Archived Projects</TabsTrigger>
+        <TabsTrigger value="failed">Failed Projects</TabsTrigger>
+      </TabsList>
+      <TabsContent value={archiveTab} className="overflow-hidden rounded-[2px] border border-slate-200 bg-white shadow-xs dark:border-[var(--border)] dark:bg-[var(--card)]">
+        {archiveLoadError ? (
+          <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
+            <p role="alert" className="text-sm text-destructive">{archiveLoadError}</p>
+            <Button size="sm" variant="outline" disabled={loadingArchive} onClick={() => {
+              setLoadingArchive(true)
+              setArchiveLoadAttempt((attempt) => attempt + 1)
+            }}>Retry</Button>
+          </div>
+        ) : null}
         {errorMessage ? (
           <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-950 dark:bg-red-950/30 dark:text-red-300">
             {errorMessage}
@@ -213,20 +260,20 @@ export default function DashboardProjectArchivePage() {
             <thead className="border-b border-slate-200 bg-slate-50 dark:border-[var(--border)] dark:bg-[var(--card)]">
               <tr className="text-left">
                 <th className="w-9 px-2.5 py-2">
-                  <Checkbox
+                  {!failed && <Checkbox
                     disabled={restoring || !allVisibleIds.length}
                     checked={allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false}
                     onCheckedChange={(checked) => {
                       setSelectedIds(checked ? allVisibleIds : [])
                     }}
                     aria-label="Select all archived projects"
-                  />
+                  />}
                 </th>
                 <th className="px-2 py-2 text-xs font-medium text-slate-500 dark:text-slate-400">Task ID</th>
                 <th className="px-2 py-2 text-xs font-medium text-slate-500 dark:text-slate-400">Type</th>
                 <th className="px-2 py-2 text-xs font-medium text-slate-500 dark:text-slate-400">Name</th>
-                <th className="px-2 py-2 text-xs font-medium text-slate-500 dark:text-slate-400">Date archived</th>
-                <th className="px-2 py-2 text-xs font-medium text-slate-500 dark:text-slate-400">Archived by</th>
+                <th className="px-2 py-2 text-xs font-medium text-slate-500 dark:text-slate-400">{failed ? "Date marked failed" : "Date archived"}</th>
+                <th className="px-2 py-2 text-xs font-medium text-slate-500 dark:text-slate-400">{failed ? "Recorded by" : "Archived by"}</th>
               </tr>
             </thead>
             <tbody>
@@ -236,7 +283,7 @@ export default function DashboardProjectArchivePage() {
                   className="border-b border-slate-200 transition hover:bg-slate-50 dark:border-[var(--border)] dark:hover:bg-[var(--surface-hover)]"
                 >
                   <td className="px-2.5 py-2 align-middle">
-                    <Checkbox
+                    {!failed && <Checkbox
                       disabled={restoring}
                       checked={selectedIds.includes(project.id)}
                       onCheckedChange={(checked) => {
@@ -247,7 +294,7 @@ export default function DashboardProjectArchivePage() {
                         )
                       }}
                       aria-label={`Select ${project.name}`}
-                    />
+                    />}
                   </td>
                   <td className="px-2 py-2 align-middle text-sm font-semibold text-slate-900 dark:text-slate-100">
                       <span className="inline-flex items-center gap-1.5">
@@ -267,6 +314,18 @@ export default function DashboardProjectArchivePage() {
                         {project.name}
                       </span>
                     </div>
+                    {failed ? (
+                      <div className="mt-2 space-y-1">
+                        <p className="text-xs text-muted-foreground">{[project.program, project.syTerm].filter(Boolean).join(" · ")}</p>
+                        <Button type="button" variant="link" size="sm" className="h-auto px-0 py-1 text-xs"
+                          aria-haspopup="dialog" onClick={(event) => {
+                            remarksTrigger.current = event.currentTarget
+                            setRemarksProject(project)
+                          }}>
+                          View failure remarks
+                        </Button>
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-2 py-2 align-middle">
                     <span className="inline-flex rounded-md border border-slate-300 px-1.5 py-0.5 text-xs text-slate-700 dark:border-[var(--input)] dark:text-slate-200">
@@ -298,7 +357,8 @@ export default function DashboardProjectArchivePage() {
               {visibleProjects.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-                    No archived projects yet.
+                    {loadingArchive ? "Loading projects…" : archiveLoadError ? "Projects are unavailable."
+                      : searchValue.trim() ? "No matching projects." : failed ? "No failed projects yet." : "No archived projects yet."}
                   </td>
                 </tr>
               ) : null}
@@ -307,10 +367,27 @@ export default function DashboardProjectArchivePage() {
         </div>
 
         <div className="border-t border-slate-200 px-4 py-2 text-center text-sm text-slate-500 dark:border-[var(--border)] dark:text-slate-400">
-          {visibleProjects.length} of {archivedProjects.length}
+          {visibleProjects.length} of {tabProjects.length}
         </div>
+      </TabsContent>
+      </Tabs>
       </div>
-      </div>
+      <Dialog open={Boolean(remarksProject)} onOpenChange={(open) => { if (!open) setRemarksProject(null) }}>
+        <DialogContent className="flex max-h-[75dvh] min-w-0 flex-col overflow-hidden sm:max-w-lg"
+          onCloseAutoFocus={(event) => {
+            if (!remarksTrigger.current?.isConnected) return
+            event.preventDefault()
+            remarksTrigger.current.focus({ preventScroll: true })
+          }}>
+          <DialogHeader className="shrink-0 pr-8">
+            <DialogTitle>Failure remarks</DialogTitle>
+            <DialogDescription className="[overflow-wrap:anywhere]">{remarksProject?.name}</DialogDescription>
+          </DialogHeader>
+          <div tabIndex={0} className="min-h-0 overflow-y-auto overscroll-contain whitespace-pre-wrap rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
+            {remarksProject?.failureRemarks}
+          </div>
+        </DialogContent>
+      </Dialog>
       <AlertDialog open={pendingRestore.length > 0} onOpenChange={(open) => {
         if (!open) setPendingRestore([])
       }}>

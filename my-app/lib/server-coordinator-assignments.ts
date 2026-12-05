@@ -150,3 +150,8 @@ export async function listAssignedCoordinatorProgramLabels(userId: string) {
   `, [userId])
   return result.rows.map((row) => row.label)
 }
+
+export async function listCoordinatorArchivePrograms(user: { id: string; role: string }) {
+  if (user.role !== "faculty") return []
+  return (await listAssignedCoordinatorProgramLabels(user.id)).map((label) => label.trim().toLowerCase())
+}

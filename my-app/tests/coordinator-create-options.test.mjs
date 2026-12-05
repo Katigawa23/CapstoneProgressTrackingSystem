@@ -24,6 +24,53 @@ function loadRoute(path, imports) {
   return context.exports
 }
 
+test('archive access follows the current coordinator program assignment', async () => {
+  let user = { id: 'new-coordinator', role: 'faculty' }
+  const calls = []
+  const { GET } = loadRoute('../app/api/projects/archive/route.ts', {
+    '@/lib/server-auth': { requireAuthenticatedUser: async () => user },
+    '@/lib/server-coordinator-assignments': {
+      listCoordinatorArchivePrograms: async ({ id }) => id === 'new-coordinator' ? ['bs information technology'] : [],
+    },
+    '@backend/repositories/projects-repository': {
+      listArchivedProjects: async (programs) => {
+        calls.push(programs)
+        return [{ id: 'previous-year-group', failureRemarks: 'Final defense not passed' }]
+      },
+    },
+  })
+  assert.equal((await GET()).projects[0].id, 'previous-year-group')
+  user = { id: 'former-coordinator', role: 'faculty' }
+  assert.equal((await GET()).status, 403)
+  assert.deepEqual(calls, [['bs information technology']])
+})
+
+test('marking a project failed requires remarks and uses the coordinator program scope', async () => {
+  const calls = []
+  let notificationSchemaReady = false
+  const { POST } = loadRoute('../app/api/projects/[id]/archive/route.ts', {
+    'next/cache': { revalidateTag() {} },
+    '@/lib/server-auth': { requireAuthenticatedUser: async () => ({ id: 'coordinator', role: 'faculty' }) },
+    '@/lib/server-coordinator-assignments': { listCoordinatorArchivePrograms: async () => ['bsit'] },
+    '@/lib/server-notification-repository': { ensureNotificationSchema: async () => { notificationSchemaReady = true } },
+    '@backend/repositories/projects-repository': {
+      archiveProject: async (...args) => {
+        assert.equal(notificationSchemaReady, true)
+        calls.push(args)
+        return { id: args[0], failureRemarks: args[3] }
+      },
+    },
+  })
+  const request = (remarks) => POST(new Request('https://tracksphere.example', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'fail', remarks }),
+  }), { params: Promise.resolve({ id: 'group' }) })
+  assert.equal((await request('  ')).status, 400)
+  assert.equal(notificationSchemaReady, false)
+  assert.equal((await request(' Defense not passed ')).project.failureRemarks, 'Defense not passed')
+  assert.deepEqual(calls, [['group', 'coordinator', ['bsit'], 'Defense not passed']])
+})
+
 test('unassigned coordinator tester gets no selectable programs', async () => {
   const options = [{ category: 'program', label: 'BSIT' }, { category: 'year_level', label: '4th Year' }]
   const { GET } = loadRoute('../app/api/project-configuration/route.ts', {
