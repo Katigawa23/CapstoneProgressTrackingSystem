@@ -1,4 +1,5 @@
 import { isCustomTaskStatus, type ProjectBoardColumn } from "@/lib/task-status-transitions"
+import type { SurveySummary } from "@/lib/task-survey"
 
 export type StatusOption = {
   value: string
@@ -14,6 +15,8 @@ export type AssigneeOption = {
 }
 
 export type WorkItem = {
+  surveyEnabled?: boolean
+  surveys?: SurveySummary[]
   id: string
   displayId: string
   orderIndex: number

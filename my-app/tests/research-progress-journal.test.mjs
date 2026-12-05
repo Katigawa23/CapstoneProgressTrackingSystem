@@ -10,6 +10,46 @@ vm.runInNewContext(ts.transpileModule(calendarSource, {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText, calendarModule)
 
+test('survey tasks can move to In Progress without task resources', async () => {
+  const source = fs.readFileSync(new URL('../app/api/backlog-items/[id]/route.ts', import.meta.url), 'utf8')
+  let surveyEnabled = true
+  let locked = false
+  let resourceLookups = 0
+  const workflow = { revision: 0, boardColumns: [], transitions: [] }
+  const imports = {
+    'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
+    'next/cache': { revalidateTag() {} },
+    '@/lib/server-project-access': { canAccessTask: async () => true },
+    '@/lib/server-auth': { requireAuthenticatedUser: async () => ({ id: 'student', role: 'student' }) },
+    '@/lib/server-admin-viewer': { rejectSuperAdminMutation: () => null },
+    '@/lib/server-project-workflow': { canPersistProjectWorkflow: () => true, getProjectWorkflow: async () => workflow },
+    '@/lib/task-status-transitions': { canTransitionTaskStatus: () => true },
+    '@/lib/server-research-progress': { getResearchProgress: async () => surveyEnabled ? { target: 1 } : null },
+    '@backend/repositories/attachments-repository': {
+      listBacklogSubmissions: async () => { resourceLookups++; return [] },
+      listBacklogWebLinks: async () => { resourceLookups++; return [] },
+    },
+    '@backend/repositories/tasks-repository': {
+      getBacklogCompletionLock: async () => ({ status: 'todo', projectId: 'project', ancestorCompleted: locked }),
+      updateBacklogItem: async (_id, _user, updates) => updates,
+    },
+  }
+  const context = { exports: {}, require: (name) => imports[name] ?? {}, console }
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, context)
+  const move = () => context.exports.PATCH({ json: async () => ({ status: 'inprogress' }) },
+    { params: Promise.resolve({ id: 'task' }) })
+  assert.equal((await move()).status, 200)
+  assert.equal(resourceLookups, 0)
+  surveyEnabled = false
+  assert.equal((await move()).status, 409)
+  assert.equal(resourceLookups, 2)
+  surveyEnabled = true
+  locked = true
+  assert.equal((await move()).status, 409)
+})
+
 test('Capstone break freezes week 12 and resuming starts week 13', () => {
   const { journalCalendar } = calendarModule.exports
   const created = '2026-01-05T00:00:00+08:00'
@@ -120,13 +160,14 @@ test('task creation initializes a research count in the task insert only when a 
     randomUUID: () => 'task',
     uppercaseFirstCharacter: (title) => title,
     normalizeItemNameForComparison: (title) => title.toLowerCase(),
+    validateTaskDates: () => {},
   }
   vm.runInNewContext(ts.transpileModule(create.getText(ast), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, context)
   const task = { projectId: 'thesis', parentId: null, title: 'Interview participants', status: 'todo' }
-  await context.exports.createBacklogItem(task, 'student')
-  await context.exports.createBacklogItem({ ...task, researchTarget: 50 }, 'student')
+  assert.equal((await context.exports.createBacklogItem(task, 'student')).surveyEnabled, false)
+  assert.equal((await context.exports.createBacklogItem({ ...task, researchTarget: 50 }, 'student')).surveyEnabled, true)
   assert.equal(schemaChecks, 1)
   assert.doesNotMatch(inserts[0].sql, /insert into task_research_progress/)
   assert.match(inserts[1].sql, /insert into task_research_progress[\s\S]*select id, \$14, 0, \$4 from created/)

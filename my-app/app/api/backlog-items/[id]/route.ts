@@ -1,6 +1,7 @@
 import { canTransitionTaskStatus } from "@/lib/task-status-transitions"
 import { canPersistProjectWorkflow, getProjectWorkflow } from "@/lib/server-project-workflow"
 import { canAccessTask } from "@/lib/server-project-access"
+import { getResearchProgress } from "@/lib/server-research-progress"
 import { listBacklogSubmissions, listBacklogWebLinks } from "@backend/repositories/attachments-repository"
 import { revalidateTag } from "next/cache"
 import { NextResponse } from "next/server"
@@ -153,7 +154,8 @@ export async function PATCH(
         : {}),
     }
 
-    if (completionLock?.status === "todo" && updates.status === "inprogress") {
+    if (completionLock?.status === "todo" && updates.status === "inprogress" &&
+        !(canPersistProjectWorkflow() && await getResearchProgress(id))) {
       const [files, links] = await Promise.all([
         listBacklogSubmissions(id, user.id),
         listBacklogWebLinks(id, user.id),

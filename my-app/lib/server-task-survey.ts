@@ -5,7 +5,7 @@ import { getDb } from "@/lib/server-db"
 import { ensureResearchProgressSchema, latestResearchProgressQuery } from "@/lib/server-research-progress"
 import {
   defaultSurveySettings, isStiSurveyRespondent, isSurveyEmail, isSurveyId, maxSurveyResponses, readSurveyDefinition, surveyCsv, encodeSurveyCsvRows, validateRespondentInfo, validateSurveyResponse,
-  type SurveyAnswer, type SurveyDefinition,
+  type SurveyAnswer, type SurveyDefinition, type SurveySummary,
 } from "@/lib/task-survey"
 
 type SurveyRow = Pick<SurveyDefinition, "title" | "purpose" | "questions"> & {
@@ -20,6 +20,41 @@ function definition(row: SurveyRow, draft = false) {
   return readSurveyDefinition({ title: row.title, purpose: row.purpose, questions: row.questions, ...row.configuration }, draft)
 }
 
+type SurveyUser = NonNullable<Awaited<ReturnType<typeof readAuthenticatedUser>>>
+
+const surveyMembership = `case when $3 = 'student' then (
+  $2 = any(p.member_user_ids) or exists (select 1 from groups g where g.project_id=p.id and $2=any(g.member_user_ids))
+) else exists (
+  select 1 from groups g where g.project_id=p.id and (
+    g.adviser_user_id=$2 or (g.adviser_user_id is null and $2=any(g.member_user_ids) and $4=any(p.project_adviser))
+  )
+) end`
+
+const surveyTaskAvailable = `exists (select 1 from task_research_progress r where r.task_id=b.id)
+  and not p.is_archived and not b.is_archived and not b.is_deleted`
+
+export async function listTaskSurveySummaries(ids: string[], user: SurveyUser) {
+  const summaries = new Map<string, SurveySummary[]>()
+  if (!ids.length || (user.role !== "student" && user.role !== "faculty")) return summaries
+  await ensureResearchProgressSchema()
+  const { rows } = await getDb().query<{
+    id: string; projectType: string; researchApproach: string | null; surveys: SurveySummary[]
+  }>(`
+    select b.id, p.project_type as "projectType", p.research_approach as "researchApproach",
+      coalesce(jsonb_agg(jsonb_build_object('token', s.token, 'title', s.title,
+        'published', s.published_at is not null, 'closed', s.closed_at is not null)
+        order by s.created_at, s.token) filter (where s.token is not null), '[]'::jsonb) as surveys
+    from backlog b join projects p on p.id=b.project_id
+    left join task_surveys s on s.task_id=b.id
+    where b.id=any($1::uuid[]) and ${surveyTaskAvailable} and (${surveyMembership})
+    group by b.id, p.project_type, p.research_approach
+  `, [ids, user.id, user.role, user.name])
+  for (const row of rows) {
+    if (supportsResearchTracking(row)) summaries.set(row.id, row.surveys)
+  }
+  return summaries
+}
+
 export async function getTaskSurveyAccess(id: string, authenticatedUser?: Awaited<ReturnType<typeof readAuthenticatedUser>>) {
   const user = authenticatedUser ?? await readAuthenticatedUser()
   if (!user || !isSurveyId(id) || (user.role !== "student" && user.role !== "faculty")) return null
@@ -32,17 +67,10 @@ export async function getTaskSurveyAccess(id: string, authenticatedUser?: Awaite
     select p.id as "projectId", b.title as "taskTitle", s.published_at is not null as published,
       p.project_type as "projectType", p.research_approach as "researchApproach",
       s.token as "surveyToken", s.task_id is not null as "hasSurvey", s.title as "surveyTitle", s.closed_at is not null as "surveyClosed",
-      case when $3 = 'student' then (
-      $2 = any(p.member_user_ids) or exists (select 1 from groups g where g.project_id=p.id and $2=any(g.member_user_ids))
-    ) else exists (
-      select 1 from groups g where g.project_id=p.id and (
-        g.adviser_user_id=$2 or (g.adviser_user_id is null and $2=any(g.member_user_ids) and $4=any(p.project_adviser))
-      )
-    ) end as allowed
+      ${surveyMembership} as allowed
     from backlog b join projects p on p.id=b.project_id
     left join lateral (select * from task_surveys where task_id=b.id order by created_at, token limit 1) s on true
-    where exists (select 1 from task_research_progress r where r.task_id=b.id)
-      and b.id=$1 and not p.is_archived and not b.is_archived and not b.is_deleted
+    where b.id=$1 and ${surveyTaskAvailable}
   `, [id, user.id, user.role, user.name])
   if (!access?.allowed || !supportsResearchTracking(access)) return null
   return { ...access, user }

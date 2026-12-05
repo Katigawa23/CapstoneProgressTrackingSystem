@@ -1,4 +1,5 @@
 import type { BoardStatus } from "@/lib/task-status-transitions"
+import type { SurveySummary } from "@/lib/task-survey"
 
 export type ColumnId = BoardStatus
 
@@ -26,6 +27,8 @@ export type TodoItem = {
   comments: number
   links: number
   hasSubmission?: boolean
+  surveyEnabled?: boolean
+  surveys?: SurveySummary[]
   checklist: string
   priority: "Low" | "Medium" | "High"
 }
@@ -55,6 +58,8 @@ export type BacklogApiItem = {
   createdAt?: string
   commentCount?: number
   hasSubmission?: boolean
+  surveyEnabled?: boolean
+  surveys?: SurveySummary[]
 }
 
 export type DashboardComment = {

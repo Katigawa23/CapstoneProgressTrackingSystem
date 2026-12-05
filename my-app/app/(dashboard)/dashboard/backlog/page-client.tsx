@@ -129,6 +129,8 @@ function mapApiItems(items: BacklogApiItem[], projectCode: string): WorkItem[] {
       startDate: item.startDate ? new Date(item.startDate) : undefined,
       dueDate: item.dueDate ? new Date(item.dueDate) : undefined,
       status: item.status,
+      surveyEnabled: item.surveyEnabled,
+      surveys: item.surveys,
       checked: item.checked,
       assigneeId: item.assigneeId ?? null,
       priority: item.priority ?? "Medium",
@@ -677,6 +679,8 @@ export function BacklogPageClient({
             ? item.status
             : "todo",
         checked: item.checked,
+        surveyEnabled: item.surveyEnabled,
+        surveys: item.surveys,
         comments: 0,
         links: 0,
         checklist: buildChecklist(orderedItems, item.id),
