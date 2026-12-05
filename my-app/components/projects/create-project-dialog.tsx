@@ -50,6 +50,9 @@ import {
   PROJECT_PROGRAM_OPTIONS,
   PROJECT_SY_TERM_OPTIONS,
   PROJECT_TYPE_OPTIONS,
+  isProgramGroupType,
+  getProgramOptionWorkflow,
+  type ProgramGroupTypeOption,
   PROJECT_TITLE_MAX_LENGTH,
   PROJECT_YEAR_LEVEL_OPTIONS,
   researchApproaches,
@@ -58,6 +61,7 @@ import {
 import type { ProjectMemberOption } from "@/hooks/use-dashboard-projects"
 
 type CreateProjectDialogProps = {
+  activeProgram?: string
   adviserOptions: ProjectMemberOption[]
   adviserOptionsError: boolean
   adviserOptionsLoading: boolean
@@ -66,7 +70,7 @@ type CreateProjectDialogProps = {
   memberOptions: ProjectMemberOption[]
   memberOptionsError: boolean
   memberOptionsLoading: boolean
-  onCreateProject: (researchApproach?: ResearchApproach) => Promise<unknown>
+  onCreateProject: (researchApproach?: ResearchApproach, effectiveYearLevel?: string, groupType?: string) => Promise<unknown>
   onAdviserRemove: (adviserId: string) => void
   onAdviserSearchChange: (value: string) => void
   onAdviserSelect: (adviser: ProjectMemberOption) => void
@@ -117,11 +121,13 @@ type ConfigurationResponse = {
   options?: Array<{
     category: "program" | "year_level" | "group_type" | "sy_term"
     label: string
+    programGroupTypes?: ProgramGroupTypeOption[] | null
   }>
 }
 
 type ConfigurationOptions = {
   programs: string[]
+  programGroupTypes: Map<string, ProgramGroupTypeOption[]>
   yearLevels: string[]
   groupTypes: string[]
   terms: string[]
@@ -129,6 +135,7 @@ type ConfigurationOptions = {
 
 const defaultConfigurationOptions = (): ConfigurationOptions => ({
   programs: [...PROJECT_PROGRAM_OPTIONS],
+  programGroupTypes: new Map(),
   yearLevels: [...PROJECT_YEAR_LEVEL_OPTIONS],
   groupTypes: [...PROJECT_TYPE_OPTIONS],
   terms: [...PROJECT_SY_TERM_OPTIONS],
@@ -206,6 +213,7 @@ function SelectWithCustomInput({
 }
 
 export function CreateProjectDialog({
+  activeProgram,
   adviserOptions,
   adviserOptionsError,
   adviserOptionsLoading,
@@ -236,9 +244,9 @@ export function CreateProjectDialog({
   projectSyTerm,
   projectSyTermOther,
   projectTitle,
-  projectType,
+  projectType: manualProjectType,
   projectTypeOther,
-  projectYearLevel,
+  projectYearLevel: manualYearLevel,
   selectedMembers,
   selectedAdvisers,
   showAdviserField = false,
@@ -261,7 +269,15 @@ export function CreateProjectDialog({
     : projectTitle.trim().length > PROJECT_TITLE_MAX_LENGTH
       ? `Title must be ${PROJECT_TITLE_MAX_LENGTH} characters or fewer.`
       : null
-  const isProgramComplete = projectProgram.trim().length > 0
+  const allowedGroupTypes = configurationOptions.programGroupTypes?.get(projectProgram) ?? []
+  const automaticGroupType = showAdviserField && configurationStatus === "ready" && allowedGroupTypes.length === 1
+    ? allowedGroupTypes[0] : undefined
+  const selectedGroupType = automaticGroupType ?? allowedGroupTypes.find(({ label }) => label === manualProjectType)
+  const projectType = showAdviserField ? selectedGroupType?.label ?? "" : manualProjectType
+  const resolvedType = selectedGroupType ? getProgramOptionWorkflow(selectedGroupType)
+    : (projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType)
+  const isCapstone = isCapstoneProject(resolvedType)
+  const projectYearLevel = isCapstone ? "3rd Year" : manualYearLevel
   const isYearLevelComplete = projectYearLevel.trim().length > 0
   const isSyTermComplete =
     projectSyTerm.trim().length > 0 &&
@@ -269,11 +285,15 @@ export function CreateProjectDialog({
   const isProjectTypeComplete =
     projectType.trim().length > 0 &&
     (projectType !== OTHER_PROJECT_OPTION || projectTypeOther.trim().length > 0)
-  const resolvedType = projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType
-  const isThesis = isThesisGroupType(resolvedType)
-  const isCapstone = isCapstoneProject(resolvedType)
-  const assignedProgram = showAdviserField && configurationStatus === "ready" && configurationOptions.programs.length === 1
-    ? configurationOptions.programs[0] : undefined
+  const requiresResearchApproach = selectedGroupType?.requiresResearchApproach ?? isThesisGroupType(resolvedType)
+  const lockedProgram = showAdviserField ? activeProgram : undefined
+  const assignedProgram = lockedProgram
+    ? configurationOptions.programs.find((program) => program.toLowerCase() === lockedProgram.toLowerCase())
+    : showAdviserField && configurationStatus === "ready" && configurationOptions.programs.length === 1
+      ? configurationOptions.programs[0] : undefined
+  const isProgramComplete = projectProgram.trim().length > 0 &&
+    (!showAdviserField || configurationOptions.programs.includes(projectProgram)) &&
+    (!lockedProgram || projectProgram === assignedProgram)
 
   React.useEffect(() => {
     if (open && assignedProgram && projectProgram !== assignedProgram) onProjectProgramChange(assignedProgram)
@@ -284,7 +304,7 @@ export function CreateProjectDialog({
     ...(!isYearLevelComplete ? [{ id: "project-year-level", label: "year level" }] : []),
     ...(!isSyTermComplete ? [{ id: "project-sy-term", label: "school year and term" }] : []),
     ...(!isProjectTypeComplete ? [{ id: "project-type", label: "project type" }] : []),
-    ...(isThesis && !researchApproach ? [{ id: "project-research-approach", label: "research approach" }] : []),
+    ...(requiresResearchApproach && !researchApproach ? [{ id: "project-research-approach", label: "research approach" }] : []),
     ...(showAdviserField && !selectedAdvisers.length ? [{ id: "project-adviser", label: "an adviser" }] : []),
     ...(!selectedMembers.some((member) => member.role === "student" && member.name.trim())
       ? [{ id: "project-member", label: "at least one student" }] : []),
@@ -293,9 +313,10 @@ export function CreateProjectDialog({
   const hasUnsavedChanges = Boolean(
     projectTitle.trim() ||
     (projectProgram.trim() && !assignedProgram) ||
-    projectType.trim() ||
+    manualProjectType.trim() ||
     projectTypeOther.trim() ||
-    projectYearLevel.trim() ||
+    manualYearLevel.trim() ||
+    researchApproach ||
     projectSyTerm.trim() ||
     projectSyTermOther.trim() ||
     selectedMembers.length ||
@@ -322,9 +343,12 @@ export function CreateProjectDialog({
       })
       .then((payload) => {
         if (controller.signal.aborted) return
-        const next: ConfigurationOptions = { programs: [], yearLevels: [], groupTypes: [], terms: [] }
+        const next: ConfigurationOptions = { programs: [], programGroupTypes: new Map(), yearLevels: [], groupTypes: [], terms: [] }
         for (const option of payload.options ?? []) {
-          if (option.category === "program") next.programs.push(option.label)
+          if (option.category === "program") {
+            next.programs.push(option.label)
+            next.programGroupTypes.set(option.label, (option.programGroupTypes ?? []).filter(({ workflow }) => isProgramGroupType(workflow)))
+          }
           if (option.category === "year_level") next.yearLevels.push(option.label)
           if (option.category === "group_type") next.groupTypes.push(option.label)
           if (option.category === "sy_term") next.terms.push(option.label)
@@ -371,7 +395,7 @@ export function CreateProjectDialog({
       document.getElementById(fieldId)?.focus()
       return
     }
-    await onCreateProject(isThesis ? researchApproach : undefined)
+    await onCreateProject(requiresResearchApproach ? researchApproach : undefined, projectYearLevel, selectedGroupType?.label)
   }
 
   function requestClose() {
@@ -432,32 +456,39 @@ export function CreateProjectDialog({
             </div>
 
             <SelectWithCustomInput
-              disabled={Boolean(assignedProgram)}
+              disabled={Boolean(lockedProgram || assignedProgram)}
               id="project-program"
               label="Program"
               value={projectProgram}
               onValueChange={onProjectProgramChange}
-              options={configurationStatus === "ready" ? configurationOptions.programs : []}
+              options={configurationStatus !== "ready" ? [] : lockedProgram ? (assignedProgram ? [assignedProgram] : []) : configurationOptions.programs}
               placeholder="Select a program"
               customValue=""
               onCustomValueChange={() => undefined}
               customInputPlaceholder="Enter program"
             />
 
-            <SelectWithCustomInput
+            {automaticGroupType ? (
+              <div className="flex flex-col gap-2">
+                <label htmlFor="project-type" className="text-sm font-medium">
+                  Group type <span className="text-red-500">*</span>
+                </label>
+                <Input id="project-type" value={automaticGroupType.label} readOnly className="h-9 rounded-[2px]" />
+              </div>
+            ) : <SelectWithCustomInput
               id="project-type"
-              disabled={showAdviserField}
+              disabled={showAdviserField && allowedGroupTypes.length === 0}
               label={useGroupTerminology ? "Group type" : "Project type"}
               value={projectType}
               onValueChange={onProjectTypeChange}
-              options={showAdviserField ? (projectType ? [projectType] : []) : configurationOptions.groupTypes}
-              placeholder={showAdviserField ? "Select a program first" : "Select a project type"}
+              options={showAdviserField ? allowedGroupTypes.map(({ label }) => label) : configurationOptions.groupTypes}
+              placeholder={showAdviserField && !projectProgram ? "Select a program first" : "Select a group type"}
               customValue={projectTypeOther}
               onCustomValueChange={onProjectTypeOtherChange}
               customInputPlaceholder="Enter project type"
-            />
+            />}
 
-            {isThesis ? (
+            {requiresResearchApproach ? (
               <div className="flex flex-col gap-2">
                 <label htmlFor="project-research-approach" className="text-sm font-medium">
                   Research approach <span className="text-red-500">*</span>
@@ -740,6 +771,8 @@ export function CreateProjectDialog({
             </div>
           ) : configurationStatus === "ready" && !configurationOptions.programs.length ? (
             <p role="alert" className="text-sm text-destructive">No program is assigned to this coordinator. Ask the administrator to assign a program first.</p>
+          ) : lockedProgram && !assignedProgram ? (
+            <p role="alert" className="text-sm text-destructive">The selected program is no longer available to this coordinator.</p>
           ) : null}
           {submitAttempted && configurationStatus === "ready" && configurationOptions.programs.length > 0 &&
             (missingFields.length > 0 || displayedTitleError || titleError) ? (

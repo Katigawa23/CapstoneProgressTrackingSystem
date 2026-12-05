@@ -37,6 +37,7 @@ type ProjectRecord = {
   year_level: string
   sy_term: string
   project_type: string
+  group_type_label?: string | null
   research_approach?: ResearchApproach | null
   created_at: string
   completed_at?: Date | null
@@ -74,6 +75,7 @@ type CreateProjectInput = {
   yearLevel: string
   syTerm: string
   projectType: string
+  groupTypeLabel?: string
   researchApproach?: ResearchApproach
 }
 
@@ -159,6 +161,7 @@ function normalizeRawProjectRecord(record: RawProjectRecord): ProjectRecord {
     year_level: typeof record.year_level === "string" ? record.year_level : "",
     sy_term: typeof record.sy_term === "string" ? record.sy_term : "",
     project_type: typeof record.project_type === "string" ? record.project_type : "",
+    group_type_label: typeof record.group_type_label === "string" ? record.group_type_label : null,
     research_approach: isResearchApproach(record.research_approach) ? record.research_approach : null,
     is_archived: record.is_archived === true,
     archived_at: typeof record.archived_at === "string" ? record.archived_at : null,
@@ -484,6 +487,7 @@ export async function ensureProjectsSchema() {
         getDb().query(`
           alter table projects
           add column if not exists project_type text not null default '',
+          add column if not exists group_type_label text,
           add column if not exists research_approach text;
           do $$
           begin
@@ -699,6 +703,7 @@ function mapRecord(record: ProjectRecord): DashboardProject {
     yearLevel: typeof record.year_level === "string" ? record.year_level : "",
     syTerm: typeof record.sy_term === "string" ? record.sy_term : "",
     projectType: typeof record.project_type === "string" ? record.project_type : "",
+    groupTypeLabel: record.group_type_label ?? undefined,
     researchApproach: isResearchApproach(record.research_approach) ? record.research_approach : undefined,
     createdAt: normalizeProjectCreatedAt(record.created_at),
     completedAt: record.completed_at ? new Date(record.completed_at).toISOString() : undefined,
@@ -722,6 +727,7 @@ function toRecord(project: DashboardProject, ownerUserId: string): ProjectRecord
     year_level: project.yearLevel,
     sy_term: project.syTerm,
     project_type: project.projectType,
+    group_type_label: project.groupTypeLabel,
     research_approach: project.researchApproach ?? null,
     created_at: new Date().toISOString(),
     is_archived: false,
@@ -745,9 +751,10 @@ async function insertProjectRecord(record: ProjectRecord) {
        year_level,
        sy_term,
        project_type,
+       group_type_label,
        created_at
      )
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      on conflict (id) do nothing`,
     [
       record.id,
@@ -762,6 +769,7 @@ async function insertProjectRecord(record: ProjectRecord) {
       record.year_level,
       record.sy_term,
       record.project_type,
+      record.group_type_label ?? null,
       record.created_at,
     ]
   )
@@ -782,6 +790,7 @@ function normalizeProject(input: CreateProjectInput): DashboardProject {
     yearLevel: input.yearLevel.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
     syTerm: input.syTerm.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
     projectType: input.projectType.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
+    groupTypeLabel: input.groupTypeLabel,
     researchApproach: input.researchApproach,
     createdAt: new Date().toISOString(),
   }
@@ -819,6 +828,7 @@ export async function listProjects(ownerUserId: string) {
            projects.year_level,
            projects.sy_term,
            projects.project_type,
+           projects.group_type_label,
            projects.research_approach,
            projects.created_at, projects.completed_at
          from projects
@@ -1229,9 +1239,10 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
              year_level,
              sy_term,
              project_type,
-             research_approach
+             research_approach,
+             group_type_label
            )
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
            returning
              id,
              owner_user_id,
@@ -1246,6 +1257,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
              sy_term,
              project_type,
              research_approach,
+             group_type_label,
              created_at`,
           [
             project.id,
@@ -1261,6 +1273,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
             project.syTerm,
             project.projectType,
             project.researchApproach ?? null,
+            project.groupTypeLabel ?? null,
           ]
         )
 
@@ -1421,6 +1434,7 @@ export async function updateProjectStarred(
            projects.year_level,
            projects.sy_term,
            projects.project_type,
+           projects.group_type_label,
            projects.research_approach,
            projects.created_at, projects.completed_at
          from projects

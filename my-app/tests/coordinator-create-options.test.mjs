@@ -83,6 +83,39 @@ test('unassigned coordinator tester gets no selectable programs', async () => {
   assert.deepEqual(result.options, [options[1]])
 })
 
+test('only Super Admin can configure a program group type, and new programs require one', async () => {
+  let userId = 'coordinator'
+  const calls = []
+  const { POST, PATCH } = loadRoute('../app/api/project-configuration/route.ts', {
+    '@/lib/server-auth': { requireAuthenticatedUser: async () => ({ id: userId }) },
+    '@/lib/server-project-configuration': {
+      createProjectConfigurationOption: async (category, label, types) => {
+        const programGroupTypes = Array.from(types)
+        calls.push([category, label, programGroupTypes])
+        return { programGroupTypes }
+      },
+      updateProjectConfigurationOption: async (id, label, types) => {
+        const programGroupTypes = Array.from(types)
+        calls.push([id, label, programGroupTypes])
+        return { programGroupTypes }
+      },
+    },
+    '@/lib/server-coordinator-assignments': {},
+    '@/lib/projects': {
+      PROJECT_METADATA_MAX_LENGTH: 60,
+      isProgramGroupType: (value) => ['Capstone', 'Thesis', 'Research'].includes(value),
+    },
+  })
+  const request = (body) => ({ json: async () => ({ label: 'BS Computer Science', ...body }) })
+  assert.equal((await POST(request({ category: 'program', programGroupTypes: [{ label: 'Capstone', workflow: 'Capstone' }, { label: 'Feasibility Study', workflow: 'Capstone' }] }))).status, 403)
+  userId = 'tester-admin'
+  assert.equal((await POST(request({ category: 'program' }))).status, 400)
+  assert.equal((await POST(request({ category: 'program', programGroupTypes: ['Invalid'] }))).status, 400)
+  assert.equal((await POST(request({ category: 'program', programGroupTypes: [{ label: 'Capstone', workflow: 'Capstone' }, { label: 'Feasibility Study', workflow: 'Capstone' }] }))).status, 201)
+  assert.deepEqual((await PATCH(request({ id: 'program-id', programGroupTypes: [{ label: 'Field Study', workflow: 'Research' }] }))).option.programGroupTypes.map(({ label, workflow }) => [label, workflow]), [['Field Study', 'Research']])
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['program', 'BS Computer Science', [{ label: 'Capstone', workflow: 'Capstone' }, { label: 'Feasibility Study', workflow: 'Capstone' }]], ['program-id', 'BS Computer Science', [{ label: 'Field Study', workflow: 'Research' }]]])
+})
+
 test('assigning the same faculty to two programs preserves both assignments', async () => {
   const assignments = new Map()
   const notifications = []
@@ -141,6 +174,7 @@ test('group creation reports expired sessions and invalid form data accurately',
     } },
     '@/lib/projects': {},
     '@/lib/rbac': { isUserRole: () => true, canCreateProject: () => true },
+    '@/lib/server-project-configuration': {},
     '@/lib/server-coordinator-assignments': { isAssignedCoordinator: async () => true },
     '@/lib/text-validation': {},
     '@/lib/server-project-email-events': {},
@@ -192,7 +226,7 @@ test('a failed group sync rolls back the project insert on the same database con
   assert.ok(!calls.includes('commit'))
 })
 
-test('coordinator group type follows the assigned program and only Thesis requires a research approach', async () => {
+test('coordinator group type follows the assigned program and enforces each type?s research approach setting', async () => {
   const candidates = []
   const { POST } = loadRoute('../app/api/projects/route.ts', {
     'node:crypto': { randomUUID: () => 'test-request-id' },
@@ -205,14 +239,18 @@ test('coordinator group type follows the assigned program and only Thesis requir
       PROJECT_TITLE_MAX_LENGTH: 40,
       isResearchApproach: (value) => ['Quantitative', 'Qualitative', 'Mixed Methods'].includes(value),
       isThesisGroupType: (value) => /\bthesis\b/i.test(value),
+      getProgramOptionWorkflow: loadRoute('../lib/projects.ts', { '@/lib/text-validation': {} }).getProgramOptionWorkflow,
     },
     '@/lib/rbac': { isUserRole: () => true, canCreateProject: () => true },
     '@/lib/server-coordinator-assignments': {
       isAssignedCoordinator: async () => true,
-      listAssignedCoordinatorProgramLabels: async () => ['HM', 'BS Information Technology'],
+      listAssignedCoordinatorProgramLabels: async () => ['HM', 'BS Information Technology', 'BS Computer Science', 'Unconfigured'],
     },
     '@/lib/text-validation': { hasInvalidTaskTitleCharacters: () => false, validateDisplayName: () => null },
     '@/lib/server-project-email-events': { notifyProjectEmailEvent: async () => {} },
+    '@/lib/server-project-configuration': {
+      getProgramGroupTypes: async (program) => ({ HM: [{ label: 'Thesis', workflow: 'Thesis' }], 'BS Information Technology': [{ label: 'Capstone', workflow: 'Capstone' }], 'BS Computer Science': [{ label: 'Feasibility Study', workflow: 'Capstone', requiresResearchApproach: true }, { label: 'Thesis', workflow: 'Thesis', requiresResearchApproach: false }] }[program] ?? []),
+    },
     '@/lib/capstone-calendar': loadRoute('../lib/capstone-calendar.ts', {}),
     '@backend/repositories/projects-repository': {
       createProject: async (input) => { candidates.push(input); return { id: 'group' } },
@@ -223,13 +261,18 @@ test('coordinator group type follows the assigned program and only Thesis requir
     program, projectType, researchApproach,
   }) })
   assert.equal((await submit('HM', 'Capstone')).status, 400)
-  assert.equal((await submit('HM', 'Capstone', 'Quantitative')).status, 201)
-  assert.equal((await submit('HM', undefined, 'Mixed Methods')).status, 201)
-  assert.equal((await submit('BS Information Technology', 'Thesis')).status, 201)
-  assert.deepEqual(candidates.map((candidate) => candidate.researchApproach), ['Quantitative', 'Mixed Methods', undefined])
-  assert.deepEqual(candidates.map((candidate) => candidate.yearLevel), ['4', '4', '3rd Year'])
-  assert.deepEqual(candidates.map((candidate) => candidate.program), ['HM', 'HM', 'BS Information Technology'])
-  assert.deepEqual(candidates.map((candidate) => candidate.projectType), ['Thesis', 'Thesis', 'Capstone'])
+  assert.equal((await submit('HM', 'Thesis', 'Quantitative')).status, 201)
+  assert.equal((await submit('HM', undefined, 'Mixed Methods')).status, 400)
+  assert.equal((await submit('BS Information Technology', 'Capstone')).status, 201)
+  assert.equal((await submit('BS Computer Science', 'Thesis')).status, 201)
+  assert.equal((await submit('BS Computer Science', 'Feasibility Study')).status, 400)
+  assert.equal((await submit('BS Computer Science', 'Feasibility Study', 'Mixed Methods')).status, 201)
+  assert.equal((await submit('Unconfigured', 'Thesis')).status, 400)
+  assert.equal((await submit('Unassigned', 'Capstone')).status, 403)
+  assert.deepEqual(candidates.map((candidate) => candidate.researchApproach), ['Quantitative', undefined, undefined, 'Mixed Methods'])
+  assert.deepEqual(candidates.map((candidate) => candidate.yearLevel), ['4', '3rd Year', '4', '4'])
+  assert.equal(candidates.at(-1).groupTypeLabel, 'Feasibility Study')
+  assert.deepEqual(candidates.map((candidate) => candidate.projectType), ['Thesis', 'Capstone', 'Thesis', 'Research'])
 })
 
 test('coordinator lookup passes the selected program and applies faculty filtering before pagination', async () => {

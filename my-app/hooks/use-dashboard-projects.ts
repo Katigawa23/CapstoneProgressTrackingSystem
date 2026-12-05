@@ -3,7 +3,6 @@
 import * as React from "react"
 
 import { readClientAuthSession, type AuthenticatedUser } from "@/lib/auth-client"
-import { getCoordinatorGroupType, isCapstoneProject } from "@/lib/capstone-calendar"
 import type { ResearchApproach } from "@/lib/projects"
 import {
   cacheDashboardProjects,
@@ -66,14 +65,12 @@ export function useDashboardProjects({
   initialTeam = null,
   createProjectOpen,
   initialCreateProgram = "",
-  coordinatorMode = false,
   setCreateProjectOpen,
 }: {
   initialProjects?: DashboardProject[]
   initialTeam?: DashboardProject | null
   createProjectOpen: boolean
   initialCreateProgram?: string
-  coordinatorMode?: boolean
   setCreateProjectOpen: (open: boolean) => void
 }) {
   const [projects, setProjects] = React.useState<DashboardProject[]>(initialProjects)
@@ -83,10 +80,9 @@ export function useDashboardProjects({
   const [manualYearLevel, setProjectYearLevel] = React.useState("")
   const [projectSyTerm, setProjectSyTerm] = React.useState("")
   const [projectSyTermOther, setProjectSyTermOther] = React.useState("")
-  const [manualProjectType, setProjectType] = React.useState("")
-  const projectType = coordinatorMode ? getCoordinatorGroupType(projectProgram) : manualProjectType
+  const [projectType, setProjectType] = React.useState("")
   const [projectTypeOther, setProjectTypeOther] = React.useState("")
-  const projectYearLevel = isCapstoneProject(projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType) ? "3rd Year" : manualYearLevel
+  const projectYearLevel = manualYearLevel
   const [memberSearch, setMemberSearch] = React.useState("")
   const [memberOptions, setMemberOptions] = React.useState<ProjectMemberOption[]>([])
   const [memberOptionsLoading, setMemberOptionsLoading] = React.useState(false)
@@ -358,18 +354,18 @@ export function useDashboardProjects({
     [projects]
   )
 
-  const createProject = React.useCallback(async (researchApproach?: ResearchApproach) => {
+  const createProject = React.useCallback(async (researchApproach?: ResearchApproach, effectiveYearLevel?: string, groupType?: string) => {
     if (isCreatingProject) {
       return null
     }
 
     const title = projectTitle.trim()
     const program = projectProgram.trim()
-    const yearLevel = projectYearLevel.trim()
     const syTerm =
       (projectSyTerm === OTHER_PROJECT_OPTION ? projectSyTermOther : projectSyTerm).trim()
     const resolvedProjectType =
-      (projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType).trim()
+      (groupType ?? (projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType)).trim()
+    const yearLevel = (effectiveYearLevel ?? projectYearLevel).trim()
     const memberNames = selectedMembers
       .filter((member) => member.role === "student")
       .map((member) => member.name.trim())
@@ -515,6 +511,7 @@ export function useDashboardProjects({
     setProjectProgram: (program: string) => {
       if (program === projectProgram) return
       latestMemberRequestId.current++
+      setProjectType("")
       setProjectProgram(program)
       setMemberOptions([])
       setMemberOptionsError(false)

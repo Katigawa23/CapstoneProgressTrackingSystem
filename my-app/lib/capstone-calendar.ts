@@ -16,14 +16,6 @@ export function isCapstoneProject(projectType: string) {
   return /\bcapstone\b/i.test(projectType)
 }
 
-export function getCoordinatorGroupType(program: string): "Capstone" | "Thesis" | "" {
-  const label = program.trim().toLowerCase().replace(/[^a-z]/g, "")
-  if (!label) return ""
-  return ["bsit", "bsinformationtechnology", "bachelorofscienceininformationtechnology"].includes(label)
-    ? "Capstone"
-    : "Thesis"
-}
-
 export function capstonePhase(schedule: CapstoneSchedule | null): CapstonePhase {
   return schedule ? schedule.resumedAt ? "capstone2" : "break" : "capstone1"
 }

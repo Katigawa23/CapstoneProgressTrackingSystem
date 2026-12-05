@@ -59,6 +59,19 @@ export const PROJECT_TYPE_OPTIONS = [
   "Thesis",
 ] as const
 
+export const PROGRAM_GROUP_TYPES = [...PROJECT_TYPE_OPTIONS, "Research"] as const
+export type ProgramGroupType = (typeof PROGRAM_GROUP_TYPES)[number]
+
+export type ProgramGroupTypeOption = { label: string; workflow: ProgramGroupType; requiresResearchApproach?: boolean }
+
+export function getProgramOptionWorkflow({ label, workflow }: ProgramGroupTypeOption): ProgramGroupType {
+  return label.trim().toLowerCase() === "capstone" ? "Capstone" : workflow === "Capstone" ? "Research" : workflow
+}
+
+export function isProgramGroupType(value: unknown): value is ProgramGroupType {
+  return PROGRAM_GROUP_TYPES.some((type) => type === value)
+}
+
 export type DashboardProject = {
   id: string
   name: string
@@ -75,6 +88,7 @@ export type DashboardProject = {
   yearLevel: string
   syTerm: string
   projectType: string
+  groupTypeLabel?: string
   researchApproach?: ResearchApproach
   completedAt?: string
   createdAt: string
@@ -285,6 +299,7 @@ function normalizeStoredProject(project: unknown): DashboardProject | null {
     yearLevel: typeof candidate.yearLevel === "string" ? candidate.yearLevel : "",
     syTerm: typeof candidate.syTerm === "string" ? candidate.syTerm : "",
     projectType: typeof candidate.projectType === "string" ? candidate.projectType : "",
+    groupTypeLabel: typeof candidate.groupTypeLabel === "string" ? candidate.groupTypeLabel : undefined,
     researchApproach: isResearchApproach(candidate.researchApproach) ? candidate.researchApproach : undefined,
     completedAt: typeof candidate.completedAt === "string" ? candidate.completedAt : undefined,
     createdAt: normalizeProjectCreatedAt(candidate.createdAt),
