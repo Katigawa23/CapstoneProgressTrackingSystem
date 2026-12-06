@@ -1,5 +1,7 @@
 "use client"
 
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+
 import { fetchWorkspaceItems, fetchWorkspaceTaskMutation, subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
 import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
 
@@ -1224,7 +1226,7 @@ export function DashboardBoardPageClient({
   }
 
   if (!hasLoadedBoardData || isWorkflowLoading) {
-    return <BoardLoadingState />
+    return <DelayedLoading><BoardLoadingState /></DelayedLoading>
   }
 
   return (

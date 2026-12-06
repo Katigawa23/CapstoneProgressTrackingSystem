@@ -1,4 +1,5 @@
 import * as React from "react"
+import { DelayedLoading } from "@/components/ui/delayed-loading"
 
 import {
   Trash2,
@@ -25,7 +26,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Progress } from "@/components/ui/progress"
-import { Skeleton } from "@/components/ui/skeleton"
 import { formatTrustedDateTime } from "@/lib/trusted-time"
 
 import type { DashboardSubmission, TodoItem } from "../../types"
@@ -211,41 +211,6 @@ function AttachmentList({
   )
 }
 
-function AttachmentListSkeleton() {
-  return (
-    <div className="overflow-hidden rounded-[2px] border border-slate-200 bg-white shadow-sm dark:border-[var(--border)] dark:bg-[var(--card)]">
-      <div className="overflow-x-auto">
-        <div className="min-w-[560px] max-w-full">
-          <div className="grid grid-cols-[minmax(0,1.8fr)_88px_180px_76px] items-center gap-x-2.5 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:border-[var(--border)] dark:bg-[var(--card)] dark:text-slate-400">
-            <span>Name</span>
-            <span>Size</span>
-            <span>Date added</span>
-            <span className="text-right">Actions</span>
-          </div>
-
-          <div className="divide-y divide-slate-200 dark:divide-[var(--border)]">
-            {Array.from({ length: 2 }).map((_, index) => (
-              <div
-                key={index}
-                className="grid grid-cols-[minmax(0,1.8fr)_88px_180px_76px] items-center gap-x-2.5 px-3 py-2"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Skeleton className="h-6 w-6 rounded-[2px]" />
-                  <Skeleton className="h-3.5 w-36 max-w-[70%]" />
-                </div>
-                <Skeleton className="h-3.5 w-10" />
-                <Skeleton className="h-3.5 w-24" />
-                <div className="flex items-center justify-end gap-1">
-                  <Skeleton className="h-6 w-6 rounded-[2px]" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 export function TaskSubmissionsSection({
   selectedTodo,
@@ -385,7 +350,7 @@ export function TaskSubmissionsSection({
         ) : null}
 
         {submissionDrafts.length === 0 && isLoadingSubmissions ? (
-          <AttachmentListSkeleton />
+          <DelayedLoading><p role="status" className="text-sm text-muted-foreground">Loading attachments...</p></DelayedLoading>
         ) : submissionDrafts.length === 0 && submissionThreads.length > 0 ? (
           <AttachmentList
             submissions={submissionThreads}

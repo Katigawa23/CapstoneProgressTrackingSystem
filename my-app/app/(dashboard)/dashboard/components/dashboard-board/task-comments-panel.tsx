@@ -1,4 +1,5 @@
 import { useRef, useState } from "react"
+import { DelayedLoading } from "@/components/ui/delayed-loading"
 import { isCommentImage, readCommentAsset } from "@/lib/comment-assets"
 import { Ellipsis, File, ImageIcon, Paperclip, Reply, ThumbsUp, Trash2, X } from "lucide-react"
 
@@ -11,7 +12,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Tooltip,
@@ -247,22 +247,6 @@ export function TaskCommentsPanel({
     { label: "Created by", value: createdByLabel },
   ]
 
-  const renderCommentSkeleton = () => (
-    <div className="flex gap-3">
-      <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
-      <div className="min-w-0 flex-1 space-y-3">
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-44" />
-          <Skeleton className="h-3 w-24" />
-        </div>
-        <Skeleton className="h-4 w-32" />
-        <div className="flex items-center gap-3">
-          <Skeleton className="h-3 w-10" />
-          <Skeleton className="h-3 w-8" />
-        </div>
-      </div>
-    </div>
-  )
 
   const renderCommentBody = (comment: DashboardComment) => {
     if (!comment.body) {
@@ -441,11 +425,7 @@ export function TaskCommentsPanel({
           <div className="max-h-80 min-h-0 flex-1 overflow-y-auto pr-1 lg:max-h-none">
               <div className="flex min-h-full flex-col">
               {isLoadingComments ? (
-                <div className="space-y-4">
-                  {Array.from({ length: 2 }).map((_, index) => (
-                    <div key={index}>{renderCommentSkeleton()}</div>
-                  ))}
-                </div>
+                <DelayedLoading><p role="status" className="text-sm text-muted-foreground">Loading comments...</p></DelayedLoading>
               ) : hasCommentsError ? (
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <p role="status">Couldn’t load comments.</p>

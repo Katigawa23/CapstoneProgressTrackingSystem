@@ -3,10 +3,10 @@
 import type { BacklogApiItem } from "@/app/(dashboard)/dashboard/types"
 import { readClientAuthSession } from "@/lib/auth-client"
 import { getSelectedDashboardProjectId } from "@/lib/projects"
+import { invalidateClientData, loadClientData } from "@/lib/client-data-cache"
 
 export const WORKSPACE_TASKS_CHANGED = "tracksphere:workspace-tasks-changed"
-const requests = new Map<string, Promise<BacklogApiItem[]>>()
-const revisions = new Map<string, number>()
+const workspaceResource = (projectId: string) => `workspace-tasks:${projectId}`
 
 function currentScope(projectId: string | null) {
   const session = readClientAuthSession()
@@ -14,17 +14,12 @@ function currentScope(projectId: string | null) {
 }
 
 export function fetchWorkspaceItems(projectId: string) {
-  const scope = currentScope(projectId)
-  const key = scope && JSON.stringify([scope, revisions.get(scope) ?? 0])
-  const existing = key && requests.get(key)
-  if (existing) return existing
-  const request = fetch(`/api/backlog-items?projectId=${encodeURIComponent(projectId)}&limit=500`, { cache: "no-store" })
+  return loadClientData(workspaceResource(projectId), () =>
+    fetch(`/api/backlog-items?projectId=${encodeURIComponent(projectId)}&limit=500`, { cache: "no-store" })
     .then(async (response) => {
       if (!response.ok) throw new Error("Failed to load backlog items")
       return ((await response.json()) as { items: BacklogApiItem[] }).items
-    }).finally(() => { if (key) requests.delete(key) })
-  if (key) requests.set(key, request)
-  return request
+    }), 1500)
 }
 
 export async function fetchWorkspaceTaskMutation(input: string, init: RequestInit) {
@@ -32,8 +27,8 @@ export async function fetchWorkspaceTaskMutation(input: string, init: RequestIni
   const scope = currentScope(projectId)
   const source = window.location.pathname
   const response = await fetch(input, init)
-  if (response.ok && scope && scope === currentScope(getSelectedDashboardProjectId())) {
-    revisions.set(scope, (revisions.get(scope) ?? 0) + 1)
+  if (response.ok && projectId && scope && scope === currentScope(projectId)) {
+    invalidateClientData(workspaceResource(projectId))
     window.dispatchEvent(new CustomEvent(WORKSPACE_TASKS_CHANGED, { detail: { projectId, source } }))
   }
   return response
