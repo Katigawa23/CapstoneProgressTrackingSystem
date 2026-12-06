@@ -239,7 +239,7 @@ export default function Navbar() {
                 </DialogDescription>
               </DialogHeader>
 
-              {adminLogin ? <AdminLoginForm /> : <div className="mt-4 flex flex-col gap-3">
+              {adminLogin ? <AdminLoginForm onBackToLogin={() => setAdminLogin(false)} /> : <div className="mt-4 flex flex-col gap-3">
                 <MicrosoftLoginButton
                   onSuccess={() => setIsLoginOpen(false)}
                 />
@@ -259,28 +259,6 @@ export default function Navbar() {
                   Admin Login
                 </Button>
 
-                <Button
-                  variant="outline"
-                  className="w-full font-semibold"
-                  type="button"
-                  onClick={() => {
-                    setIsLoginOpen(false)
-                    window.location.assign("/api/auth/tester/coordinator?redirect=/coordinator")
-                  }}
-                >
-                  Coordinator Login
-                </Button>
-
-                <Button
-                  variant="outline"
-                  className="w-full font-semibold"
-                  onClick={() => {
-                    setIsLoginOpen(false)
-                    window.location.assign("/api/auth/tester/faculty?redirect=/dashboard")
-                  }}
-                >
-                  Adviser Tester
-                </Button>
               </div>}
             </DialogContent>
           </Dialog>

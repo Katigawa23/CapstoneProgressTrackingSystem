@@ -1,5 +1,7 @@
 "use client"
 
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+
 import * as React from "react"
 import { Bell, CheckCheck, ChevronRight, Loader2, Trash2 } from "lucide-react"
 
@@ -23,7 +25,7 @@ export function NotificationMenu({ disabled = false }: { disabled?: boolean }) {
   const center = useNotificationCenter()
   const [open, setOpen] = React.useState(false)
   const items = center?.snapshot?.notifications ?? []
-  const loading = center?.connecting
+  const loading = center?.connecting && !center.snapshot
   const [markingAllRead, setMarkingAllRead] = React.useState(false)
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
   const [pendingDelete, setPendingDelete] = React.useState<string[]>([])
@@ -112,7 +114,7 @@ export function NotificationMenu({ disabled = false }: { disabled?: boolean }) {
       ) : null}
       {deleteError ? <p role="alert" className="px-4 py-2 text-xs text-destructive">{deleteError}</p> : null}
       <div className="max-h-[420px] overflow-y-auto">
-        {loading && !items.length ? <div className="flex h-24 items-center justify-center"><Loader2 className="h-4 w-4 animate-spin" /></div> : items.length ? items.map((item) => {
+        {loading && !items.length ? <DelayedLoading><div role="status" aria-label="Loading notifications" className="flex h-12 items-center justify-center"><Loader2 className="h-4 w-4 animate-spin" /></div></DelayedLoading> : items.length ? items.map((item) => {
           const source = item.actorName?.trim() || "TrackSphere"
           return <div key={item.id} className={`flex items-center gap-2 border-b pl-4 transition-colors hover:bg-muted/60 ${selectedIds.includes(item.id) ? "bg-accent" : item.read ? "" : "bg-blue-500/5"}`}>
           <Checkbox aria-label={`Select ${item.title}`} checked={selectedIds.includes(item.id)}

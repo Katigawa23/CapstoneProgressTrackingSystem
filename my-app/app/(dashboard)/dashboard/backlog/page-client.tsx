@@ -1,5 +1,7 @@
 "use client"
 
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+
 import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
 
 import { fetchWorkspaceItems, fetchWorkspaceTaskMutation, subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
@@ -1063,14 +1065,14 @@ export function BacklogPageClient({
     </div>
   }
 
-  if (isWorkflowLoading) return <BacklogLoadingSkeleton />
+  if (isWorkflowLoading) return <DelayedLoading><BacklogLoadingSkeleton /></DelayedLoading>
 
   return (
     <ProjectWorkflowContext.Provider value={workflow}>
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="min-h-0 flex-1 overflow-y-auto pr-2">
         {!isDragDropReady ? (
-          <BacklogLoadingSkeleton />
+          <DelayedLoading><BacklogLoadingSkeleton /></DelayedLoading>
         ) : (
         <DragDropContext onDragEnd={handleBacklogDragEnd}>
         <div className="space-y-6 pb-6">

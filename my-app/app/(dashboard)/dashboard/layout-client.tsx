@@ -43,7 +43,6 @@ import {
 import { type DashboardProject } from "@/lib/projects"
 import { RoleProvider } from "@/lib/role-context"
 import { canAccessPath, isUserRole, roleLabels, type UserRole } from "@/lib/rbac"
-import { BacklogLoadingSkeleton } from "./backlog/backlog-loading-skeleton"
 import { NotificationMenu } from "@/components/notification-menu"
 import { NotificationCenter } from "@/components/notification-center"
 
@@ -332,7 +331,7 @@ export function DashboardLayoutClient({
           </div>
         </header>
 
-        <WorkspaceTabsProvider key={session?.user.id ?? initialAuthSession?.user.id ?? ""} projectId={initialTeam?.id ?? null}>
+        <WorkspaceTabsProvider key={session ? JSON.stringify([session.user.id, session.sessionId ?? session.expiresAt]) : ""} projectId={initialTeam?.id ?? null}>
         {!hideWorkspaceSidebar && <AppSidebar
           role={role}
           currentUserId={session?.user.id}
@@ -354,9 +353,7 @@ export function DashboardLayoutClient({
             }`}
           >
             {authLoading
-              ? pathname === "/dashboard/backlog"
-                ? <BacklogLoadingSkeleton />
-                : null
+              ? null
               : hasAccess
                 ? <WorkspaceTabOutlet>{children}</WorkspaceTabOutlet>
                 : <AccessDenied role={role} />}

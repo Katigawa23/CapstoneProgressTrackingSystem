@@ -88,6 +88,10 @@ function isReadOnlyQuery(query: unknown) {
 }
 
 export function isRetryableConnectionError(error: unknown) {
+  if (error instanceof AggregateError && error.errors.length > 0) {
+    return error.errors.every(isRetryableConnectionError)
+  }
+
   const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase()
   const code = typeof error === "object" && error && "code" in error
     ? String(error.code).toUpperCase()

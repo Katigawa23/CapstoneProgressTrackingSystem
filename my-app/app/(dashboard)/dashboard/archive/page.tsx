@@ -1,5 +1,7 @@
 "use client"
 
+import { fetchClientJson, isClientDataUnavailable } from "@/lib/client-data-cache"
+
 import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
 
 import { fetchWorkspaceTaskMutation, subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
@@ -164,7 +166,7 @@ function ArchivePageContent() {
   const hasActiveFilters = filterValue !== "none"
   const activeFilterCount = hasActiveFilters ? 1 : 0
 
-  const loadArchiveItems = React.useCallback(async (nextProjectId: string | null) => {
+  const loadArchiveItems = React.useCallback(async (nextProjectId: string | null, refresh = false) => {
     if (!nextProjectId) {
       setArchiveItems([])
       setArchivedAttachments([])
@@ -172,18 +174,8 @@ function ArchivePageContent() {
       return
     }
 
-    const response = await fetch(
-      `/api/archive?projectId=${nextProjectId}`,
-      {
-        cache: "no-store",
-      }
-    )
-
-    if (!response.ok) {
-      throw new Error("Failed to load archived items")
-    }
-
-    const data = (await response.json()) as { items: ArchiveItem[]; attachments: ArchivedAttachment[]; namesById?: Record<string, string> }
+    const data = await fetchClientJson<{ items: ArchiveItem[]; attachments: ArchivedAttachment[]; namesById?: Record<string, string> }>(`/api/archive?projectId=${encodeURIComponent(nextProjectId)}`, 3500, refresh)
+    if (nextProjectId !== getSelectedDashboardProjectId()) return
     setArchiveItems(data.items)
     setArchivedAttachments(data.attachments)
     setArchiveNamesById(data.namesById ?? {})
@@ -222,13 +214,17 @@ function ArchivePageContent() {
 
   React.useEffect(() => {
     void loadArchiveItems(projectId).catch((error) => {
-      console.error(error)
-      setArchiveItems([])
+      if (isClientDataUnavailable(error)) {
+        setArchiveItems([])
+        setArchivedAttachments([])
+        setArchiveNamesById({})
+      }
+      setActionError("Could not load archived items.")
     })
   }, [loadArchiveItems, projectId])
 
   React.useEffect(() => subscribeWorkspaceTasks(projectId, () => {
-    void loadArchiveItems(projectId).catch((error) => console.error("Could not refresh the archive", error))
+    void loadArchiveItems(projectId, true).catch((error) => console.error("Could not refresh the archive", error))
   }, ["/dashboard/archive"]), [loadArchiveItems, projectId])
 
   const selectedProject = React.useMemo(
@@ -431,7 +427,7 @@ function ArchivePageContent() {
         }
       }
       setSelectedIds((current) => current.filter((id) => !restored.includes(id)))
-      await loadArchiveItems(projectId).catch(() => failures.push("Could not refresh the archive"))
+      await loadArchiveItems(projectId, true).catch(() => failures.push("Could not refresh the archive"))
       if (failures.length) setActionError(failures.join(" ? "))
     } finally {
       setRestoring(false)

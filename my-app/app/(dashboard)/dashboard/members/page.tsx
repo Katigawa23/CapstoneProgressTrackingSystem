@@ -1,6 +1,8 @@
 "use client"
 
 import { WorkspaceTab, WorkspaceTabActive } from "@/components/projects/workspace-tabs"
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+import { fetchClientJson, invalidateClientData, isClientDataUnavailable, readClientData } from "@/lib/client-data-cache"
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
@@ -64,7 +66,7 @@ type RegisteredUserOption = {
 export default function MembersPage() {
   return (
     <WorkspaceTab path="/dashboard/members">
-      <React.Suspense fallback={<MembersLoadingSkeleton />}>
+      <React.Suspense fallback={<DelayedLoading><MembersLoadingSkeleton /></DelayedLoading>}>
         <MembersPageContent />
       </React.Suspense>
     </WorkspaceTab>
@@ -136,39 +138,45 @@ function MembersPageContent() {
   const canManageMembers =
     isUserRole(currentUserRole) && canCreateProject(currentUserRole, currentUserId)
 
-  const loadMembers = React.useCallback(async () => {
+  const memberListUrl = projectId ? `/api/projects/${encodeURIComponent(projectId)}/members` : null
+  const loadedMemberList = React.useRef<string | null>(null)
+  const memberListRevision = React.useRef(0)
+  React.useEffect(() => {
     if (!projectId) {
       setMembers([])
       setIsLoading(false)
       return
     }
+    if (!tabActive || !memberListUrl) return
 
-    setIsLoading(true)
+    let active = true
+    const revision = memberListRevision.current
+    const cached = readClientData<{ members: ProjectMember[] }>(memberListUrl)
+    if (cached) {
+      loadedMemberList.current = memberListUrl
+      setMembers(cached.members)
+    }
+    const hasData = loadedMemberList.current === memberListUrl
+    if (!hasData) setMembers([])
+    setIsLoading(!hasData)
     setActionError(null)
 
-    try {
-      const response = await fetch(`/api/projects/${projectId}/members`, {
-        cache: "no-store",
-      })
-
-      if (!response.ok) {
-        throw new Error("Failed to load members")
+    void fetchClientJson<{ members: ProjectMember[] }>(memberListUrl, 10_000).then((data) => {
+      if (active && revision === memberListRevision.current) {
+        loadedMemberList.current = memberListUrl
+        setMembers(data.members)
       }
-
-      const data = (await response.json()) as { members: ProjectMember[] }
-      setMembers(data.members)
-    } catch (error) {
-      console.error(error)
-      setMembers([])
-      setActionError("Failed to load project members.")
-    } finally {
-      setIsLoading(false)
-    }
-  }, [projectId])
-
-  React.useEffect(() => {
-    void loadMembers()
-  }, [loadMembers])
+    }).catch((error) => {
+      if (active && revision === memberListRevision.current) {
+        if (isClientDataUnavailable(error)) {
+          loadedMemberList.current = null
+          setMembers([])
+        }
+        setActionError("Failed to load project members.")
+      }
+    }).finally(() => { if (active) setIsLoading(false) })
+    return () => { active = false }
+  }, [memberListUrl, projectId, tabActive])
 
   const visibleMembers = React.useMemo(() => {
     const normalizedSearch = searchValue.trim().toLowerCase()
@@ -277,6 +285,9 @@ function MembersPageContent() {
         }
 
         const data = (await response.json()) as { member: ProjectMember }
+        memberListRevision.current++
+        loadedMemberList.current = memberListUrl
+        if (memberListUrl) invalidateClientData(memberListUrl)
         setMembers((current) =>
           current.some((currentMember) => currentMember.userId === data.member.userId)
             ? current
@@ -294,7 +305,7 @@ function MembersPageContent() {
         )
       }
     },
-    [canManageMembers, projectId]
+    [canManageMembers, memberListUrl, projectId]
   )
 
   const removeMember = React.useCallback(
@@ -321,6 +332,9 @@ function MembersPageContent() {
           throw new Error(data?.error || "Failed to remove member")
         }
 
+        memberListRevision.current++
+        loadedMemberList.current = memberListUrl
+        if (memberListUrl) invalidateClientData(memberListUrl)
         setMembers((current) =>
           current.filter((currentMember) => currentMember.userId !== member.userId)
         )
@@ -336,7 +350,7 @@ function MembersPageContent() {
         )
       }
     },
-    [canManageMembers, projectId]
+    [canManageMembers, memberListUrl, projectId]
   )
 
   async function saveProjectRole(event: React.FormEvent<HTMLFormElement>) {
@@ -352,6 +366,8 @@ function MembersPageContent() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error ?? "Could not save your project role.")
+      memberListRevision.current++
+      invalidateClientData(`/api/projects/${encodeURIComponent(roleEdit.projectId)}/members`)
       if (getSelectedDashboardProjectId() === roleEdit.projectId && readClientAuthSession()?.user.id === roleEdit.userId) {
         setMembers((current) => current.map((member) => member.userId === roleEdit.userId
           ? { ...member, projectRole: data.projectRole }
@@ -505,8 +521,9 @@ function MembersPageContent() {
                     <tr>
                       <td colSpan={3} className="px-6 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                         <span className="inline-flex items-center gap-2">
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Loading members...
+                          <DelayedLoading><span role="status" className="inline-flex items-center gap-2">
+                            <Loader2 className="h-4 w-4 animate-spin" /> Loading members…
+                          </span></DelayedLoading>
                         </span>
                       </td>
                     </tr>

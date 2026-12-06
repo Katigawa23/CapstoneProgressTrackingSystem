@@ -1,5 +1,8 @@
 "use client"
 
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+import { fetchClientJson, invalidateClientData, isClientDataUnavailable, readClientData } from "@/lib/client-data-cache"
+
 import { subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
 import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
 
@@ -153,13 +156,31 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
   const adviserCanReview = !isPaused && canSendFeedback && (!entry || ((entry.status === "draft" || entry.status === "submitted") && !entry.adviserReviewedAt))
 
   React.useEffect(() => {
-    const controller = new AbortController()
+    let active = true
+    type JournalData = { entries: Entry[]; autoSummaries?: AutoSummary[]; schedule?: CapstoneSchedule | null }
+    function show(data: JournalData) {
+      setEntries((current) => JSON.stringify(current) === JSON.stringify(data.entries) ? current : data.entries)
+      setAutoSummaries(data.autoSummaries ?? [])
+      setSchedule(data.schedule ?? null)
+      setNow(Date.now())
+      setLoading(false)
+    }
+    const cached = readClientData<JournalData>(journalUrl)
+    if (cached && phaseRefresh === 0) show(cached)
+    if (phaseRefresh > 0) invalidateClientData(journalUrl)
     setLoadError("")
-    fetch(journalUrl, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Failed to load journals"); setEntries(data.entries); setAutoSummaries(data.autoSummaries ?? []); setSchedule(data.schedule ?? null); setNow(Date.now()) })
-      .catch((error) => { if (error.name !== "AbortError") setLoadError(error.message) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
+    void fetchClientJson<JournalData>(journalUrl, 5000).then((data) => {
+      if (active) show(data)
+    }).catch((error) => {
+      if (!active) return
+      if (isClientDataUnavailable(error)) {
+        setEntries([])
+        setAutoSummaries([])
+        setSelectedWeek(null)
+      }
+      setLoadError("Could not load weekly journals.")
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [journalUrl, phaseRefresh])
 
   React.useEffect(() => subscribeWorkspaceTasks(projectId, () => setPhaseRefresh((value) => value + 1)), [projectId])
@@ -208,6 +229,7 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
         if (response.status === 409 && isCapstone) setPhaseRefresh((value) => value + 1)
         throw new Error(data.error || "Failed to update journal")
       }
+      invalidateClientData(journalUrl)
       setEntries((current) => [...current.filter((item) => item.weekNumber !== data.entry.weekNumber), data.entry])
       setMessage(action === "approve" ? "Journal approved." : "Feedback saved. Journal marked as reviewed by adviser.")
     } catch (error) { setMessage(error instanceof Error ? error.message : "Failed to update journal") }
@@ -360,7 +382,7 @@ export function WeeklyJournalView({ groupCreatedAt, projectName, projectId, init
     {loadError ? <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">{loadError}</p> : null}
     {!selected ? <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
       <div className="mb-4 flex items-center justify-between"><div><h2 className="text-sm font-semibold">Journal weeks</h2><p className="text-xs text-muted-foreground">Select a week to view its journal entry.</p></div><div className="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />{weeks.length} {weeks.length === 1 ? "week" : "weeks"}</div></div>
-      {loading ? <div className="flex h-28 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin" /></div> : <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{weeks.map((week) => { const saved = entries.find((item) => item.weekNumber === week.week); const automatic = autoSummaries.find((item) => item.weekNumber === week.week); const hasAutomatic = automatic && Object.entries(automatic).some(([key, value]) => key !== "weekNumber" && typeof value === "string" && value.length > 0); return <button key={week.week} onClick={() => setSelectedWeek(week.week)} className="group rounded-[6px] border bg-background p-3 text-left hover:bg-muted/40"><div className="flex justify-between"><div className="flex h-8 w-8 items-center justify-center rounded bg-muted text-sm font-semibold">{week.week}</div><JournalStatusBadge entry={saved} /></div><h3 className="mt-3 text-sm font-semibold">{week.phase ? `${week.phase} · ` : ""}Week {week.week}</h3><p className="text-xs text-muted-foreground">{week.dateRange}</p><div className="mt-3 flex justify-between text-xs text-muted-foreground"><span>{saved || hasAutomatic ? "Open journal entry" : "No journal entry yet."}</span><ArrowRight className="h-3.5 w-3.5" /></div></button> })}</div>}
+      {loading ? <DelayedLoading><p role="status" className="text-sm text-muted-foreground">Loading weekly journals?</p></DelayedLoading> : <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">{weeks.map((week) => { const saved = entries.find((item) => item.weekNumber === week.week); const automatic = autoSummaries.find((item) => item.weekNumber === week.week); const hasAutomatic = automatic && Object.entries(automatic).some(([key, value]) => key !== "weekNumber" && typeof value === "string" && value.length > 0); return <button key={week.week} onClick={() => setSelectedWeek(week.week)} className="group rounded-[6px] border bg-background p-3 text-left hover:bg-muted/40"><div className="flex justify-between"><div className="flex h-8 w-8 items-center justify-center rounded bg-muted text-sm font-semibold">{week.week}</div><JournalStatusBadge entry={saved} /></div><h3 className="mt-3 text-sm font-semibold">{week.phase ? `${week.phase} · ` : ""}Week {week.week}</h3><p className="text-xs text-muted-foreground">{week.dateRange}</p><div className="mt-3 flex justify-between text-xs text-muted-foreground"><span>{saved || hasAutomatic ? "Open journal entry" : "No journal entry yet."}</span><ArrowRight className="h-3.5 w-3.5" /></div></button> })}</div>}
     </section> : <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden"><button onClick={() => setSelectedWeek(null)} className="inline-flex h-8 items-center gap-2 rounded-[6px] border bg-card px-3 text-xs font-medium"><ArrowLeft className="h-3.5 w-3.5" />Back to weeks</button><div className="flex gap-2">
         {!isPrivacyRestricted ? <button type="button" onClick={downloadPdf} className="inline-flex h-8 items-center gap-2 rounded-[6px] border px-3 text-xs"><Download className="h-3.5 w-3.5" />Download PDF</button> : null}

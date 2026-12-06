@@ -1,11 +1,14 @@
 "use client"
 
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+
 import { useEffect, useRef, useState, type FormEvent } from "react"
+import { PasswordChecklist, PasswordField } from "@/components/admin-password-fields"
 import { loadAdminAccount, saveAdminAccount, saveAdminRecoveryEmail } from "@/app/(dashboard)/dashboard/admin-account/actions"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { adminPasswordRequirements, isNewAdminPassword, maxAdminPasswordLength } from "@/lib/admin-password-policy"
+import { adminPasswordRequirements, getAdminPasswordChecks, isNewAdminPassword, maxAdminPasswordLength } from "@/lib/admin-password-policy"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -18,6 +21,8 @@ export function AdminAccountDialog({ onClose }: { onClose: () => void }) {
   const [pending, setPending] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [passwordError, setPasswordError] = useState(false)
+  const [passwordChecks, setPasswordChecks] = useState<ReturnType<typeof getAdminPasswordChecks>>([])
+  const [passwordFieldVersion, setPasswordFieldVersion] = useState(0)
   const [confirmationError, setConfirmationError] = useState("")
   const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null)
   const [pendingEmail, setPendingEmail] = useState<string | null>(null)
@@ -108,6 +113,8 @@ export function AdminAccountDialog({ onClose }: { onClose: () => void }) {
         setError(result.error)
       } else {
         form.reset()
+        setPasswordChecks([])
+        setPasswordFieldVersion((value) => value + 1)
         setUsername(result.username)
         setSaved(true)
       }
@@ -129,21 +136,28 @@ export function AdminAccountDialog({ onClose }: { onClose: () => void }) {
           <label className="grid gap-1 text-sm">Username
             <Input name="username" key={username} defaultValue={username} required minLength={3} maxLength={40} autoComplete="username" />
           </label>
-          <label className="grid gap-1 text-sm">Current password
-            <Input name="currentPassword" type="password" autoComplete="current-password" required maxLength={128} />
-          </label>
-          <label className="grid gap-1 text-sm">New password
-            <Input name="newPassword" type="password" autoComplete="new-password" maxLength={maxAdminPasswordLength}
-              onChange={() => { setPasswordError(false); setConfirmationError(""); setError(""); setSaved(false) }}
-              aria-invalid={passwordError} aria-describedby={passwordError ? "admin-password-error" : undefined} />
+          <PasswordField key={`current-${passwordFieldVersion}`} id="admin-current-password" label="Current password"
+            name="currentPassword" autoComplete="current-password" required maxLength={maxAdminPasswordLength} />
+          <div className="grid gap-1">
+            <PasswordField key={`new-${passwordFieldVersion}`} id="admin-new-password" label="New password"
+              name="newPassword" autoComplete="new-password" maxLength={maxAdminPasswordLength}
+              onChange={(event) => {
+                const value = event.target.value
+                setPasswordChecks(value ? getAdminPasswordChecks(value) : [])
+                setPasswordError(false); setConfirmationError(""); setError(""); setSaved(false)
+              }}
+              aria-invalid={passwordError}
+              aria-describedby={passwordError ? "admin-password-error" : passwordChecks.length ? "admin-password-checks" : undefined} />
+            <PasswordChecklist id="admin-password-checks" checks={passwordChecks} />
             {passwordError ? <span id="admin-password-error" className="text-sm text-destructive">{adminPasswordRequirements}</span> : null}
-          </label>
-          <label className="grid gap-1 text-sm">Confirm new password
-            <Input name="confirmPassword" type="password" autoComplete="new-password" maxLength={maxAdminPasswordLength}
+          </div>
+          <div className="grid gap-1">
+            <PasswordField key={`confirm-${passwordFieldVersion}`} id="admin-confirm-password" label="Confirm new password"
+              name="confirmPassword" autoComplete="new-password" maxLength={maxAdminPasswordLength}
               onChange={() => { setConfirmationError(""); setError(""); setSaved(false) }}
               aria-invalid={Boolean(confirmationError)} aria-describedby={confirmationError ? "admin-password-confirmation-error" : undefined} />
             {confirmationError ? <span id="admin-password-confirmation-error" className="text-sm text-destructive">{confirmationError}</span> : null}
-          </label>
+          </div>
           <p className="text-sm text-muted-foreground">Leave the new password fields blank to change only your username.</p>
           <fieldset className="space-y-2 rounded-md border p-3">
             <legend className="px-1 text-sm font-medium">Password recovery</legend>

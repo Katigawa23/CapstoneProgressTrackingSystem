@@ -1,5 +1,7 @@
 "use client"
 
+import { fetchClientJson } from "@/lib/client-data-cache"
+
 import * as React from "react"
 
 import { readClientAuthSession, type AuthenticatedUser } from "@/lib/auth-client"
@@ -172,21 +174,10 @@ export function useDashboardProjects({
         setMemberOptionsLoading(true)
         setMemberOptionsError(false)
 
-        const response = await fetch(
-          `/api/registered-users?role=student&program=${encodeURIComponent(projectProgram)}&q=${encodeURIComponent(memberSearch.trim())}`,
-          {
-            method: "GET",
-            cache: "no-store",
-            signal: controller.signal,
-          }
+        const data = await fetchClientJson<{ users?: ProjectMemberOption[] }>(
+          `/api/registered-users?role=student&program=${encodeURIComponent(projectProgram)}&q=${encodeURIComponent(memberSearch.trim())}`, 5000
         )
-
-        if (!response.ok) {
-          throw new Error("Failed to load registered users")
-        }
-
-        const data = (await response.json()) as { users?: ProjectMemberOption[] }
-        if (latestMemberRequestId.current !== requestId) {
+        if (controller.signal.aborted || latestMemberRequestId.current !== requestId) {
           return
         }
 
@@ -200,12 +191,11 @@ export function useDashboardProjects({
               )
             : []
         )
-      } catch (error) {
-        if ((error as Error).name === "AbortError") {
+      } catch {
+        if (controller.signal.aborted) {
           return
         }
 
-        console.error("Failed to load registered users", error)
         if (latestMemberRequestId.current === requestId) {
           setMemberOptions([])
           setMemberOptionsError(true)
@@ -215,7 +205,7 @@ export function useDashboardProjects({
           setMemberOptionsLoading(false)
         }
       }
-    }, 180)
+    }, memberSearch.trim() ? 180 : 0)
 
     return () => {
       controller.abort()
@@ -233,23 +223,18 @@ export function useDashboardProjects({
       try {
         setAdviserOptionsLoading(true)
         setAdviserOptionsError(false)
-        const response = await fetch(
-          `/api/registered-users?role=faculty&q=${encodeURIComponent(adviserSearch.trim())}`,
-          { method: "GET", cache: "no-store", signal: controller.signal }
+        const data = await fetchClientJson<{ users?: ProjectMemberOption[] }>(
+          `/api/registered-users?role=faculty&q=${encodeURIComponent(adviserSearch.trim())}`, 5000
         )
-        if (!response.ok) throw new Error("Failed to load advisers")
-
-        const data = (await response.json()) as { users?: ProjectMemberOption[] }
-        if (latestAdviserRequestId.current !== requestId) return
+        if (controller.signal.aborted || latestAdviserRequestId.current !== requestId) return
 
         setAdviserOptions(
           Array.isArray(data.users)
             ? data.users.filter((user) => user.role === "faculty" || user.role === "adviser")
             : []
         )
-      } catch (error) {
-        if ((error as Error).name !== "AbortError") {
-          console.error("Failed to load advisers", error)
+      } catch {
+        if (!controller.signal.aborted) {
           if (latestAdviserRequestId.current === requestId) {
             setAdviserOptions([])
             setAdviserOptionsError(true)
@@ -258,7 +243,7 @@ export function useDashboardProjects({
       } finally {
         if (latestAdviserRequestId.current === requestId) setAdviserOptionsLoading(false)
       }
-    }, 180)
+    }, adviserSearch.trim() ? 180 : 0)
 
     return () => {
       controller.abort()

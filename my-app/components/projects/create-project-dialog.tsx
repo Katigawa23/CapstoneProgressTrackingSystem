@@ -1,5 +1,8 @@
 "use client"
 
+import { fetchClientJson } from "@/lib/client-data-cache"
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+
 import * as React from "react"
 import { ArrowUpRight, Check, CircleUserRound, Loader2, Search, UserRound, X } from "lucide-react"
 import { hasInvalidTaskTitleCharacters, TASK_TITLE_CHARACTERS_ERROR } from "@/lib/text-validation"
@@ -336,11 +339,7 @@ export function CreateProjectDialog({
     if (!open) return
     setConfigurationStatus("loading")
     const controller = new AbortController()
-    void fetch("/api/project-configuration", { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Failed to load project configuration")
-        return response.json() as Promise<ConfigurationResponse>
-      })
+    void fetchClientJson<ConfigurationResponse>("/api/project-configuration", 10_000)
       .then((payload) => {
         if (controller.signal.aborted) return
         const next: ConfigurationOptions = { programs: [], programGroupTypes: new Map(), yearLevels: [], groupTypes: [], terms: [] }
@@ -557,9 +556,9 @@ export function CreateProjectDialog({
                   </PopoverAnchor>
                   <PopoverContent align="start" sideOffset={6} onOpenAutoFocus={(event) => event.preventDefault()} className="z-[80] w-[var(--radix-popover-trigger-width)] overflow-hidden rounded-[2px] border border-slate-200 bg-white p-1 dark:border-[var(--border)] dark:bg-[var(--background)]">
                     {adviserOptionsLoading ? (
-                      <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
+                      <DelayedLoading><div role="status" className="flex items-center justify-center gap-2 px-3 py-3 text-sm text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" /> Loading advisers...
-                      </div>
+                      </div></DelayedLoading>
                     ) : adviserOptions.length ? (
                       <Command className="bg-transparent">
                         <CommandList className="max-h-[220px]">
@@ -657,10 +656,10 @@ export function CreateProjectDialog({
                   style={{ width: memberPickerWidth || undefined }}
                 >
                     {memberOptionsLoading ? (
-                      <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-slate-500 dark:text-slate-400">
+                      <DelayedLoading><div role="status" className="flex items-center justify-center gap-2 px-3 py-3 text-sm text-slate-500 dark:text-slate-400">
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Loading users...
-                      </div>
+                      </div></DelayedLoading>
                     ) : memberOptions.length > 0 ? (
                       <Command className="rounded-lg bg-transparent">
                         <CommandList className="max-h-[260px]">
@@ -763,7 +762,7 @@ export function CreateProjectDialog({
           </div>
 
           {configurationStatus === "loading" ? (
-            <p role="status" className="text-sm text-muted-foreground">Loading group setup…</p>
+            <DelayedLoading><p role="status" className="text-sm text-muted-foreground">Loading group setup…</p></DelayedLoading>
           ) : configurationStatus === "error" ? (
             <div className="flex items-center gap-2">
               <p role="alert" className="text-sm text-destructive">Could not load group setup options.</p>

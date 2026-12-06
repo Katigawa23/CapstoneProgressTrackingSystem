@@ -1,5 +1,8 @@
 "use client"
 
+import { fetchClientJson, isClientDataUnavailable, readClientData } from "@/lib/client-data-cache"
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+
 import { subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
 
 import { WorkspaceTab } from "@/components/projects/workspace-tabs"
@@ -39,21 +42,33 @@ function MilestonesPageContent() {
     let requestSequence = 0
     async function loadMilestones(background = false) {
       const request = ++requestSequence
-      if (!background) { setPage(1); setLoadedProjectId("") }
       const projectId = getSelectedDashboardProjectId()
       if (!projectId) { setCompletedTasks([]); setLoading(false); return }
-      if (!background) setLoading(true)
+      const url = `/api/milestones?projectId=${encodeURIComponent(projectId)}`
+      if (!background) {
+        const cached = readClientData<{ tasks?: CompletedTask[] }>(url)
+        setPage(1)
+        if (cached) {
+          setCompletedTasks(cached.tasks ?? [])
+          setLoadedProjectId(projectId)
+        }
+        setLoading(!cached)
+      }
       setError("")
       try {
-        const response = await fetch(`/api/milestones?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" })
-        const data = await response.json() as { tasks?: CompletedTask[]; error?: string }
-        if (!response.ok) throw new Error(data.error ?? "Failed to load milestones")
+        const data = await fetchClientJson<{ tasks?: CompletedTask[] }>(url, 5000, background)
         if (!cancelled && request === requestSequence && projectId === getSelectedDashboardProjectId()) {
           setCompletedTasks(data.tasks ?? [])
           setLoadedProjectId(projectId)
         }
       } catch (loadError) {
-        if (!cancelled && request === requestSequence) setError(loadError instanceof Error ? loadError.message : "Failed to load milestones")
+        if (!cancelled && request === requestSequence) {
+          if (isClientDataUnavailable(loadError)) {
+            setCompletedTasks([])
+            setLoadedProjectId("")
+          }
+          setError(loadError instanceof Error ? loadError.message : "Failed to load milestones")
+        }
       } finally { if (!cancelled && request === requestSequence) setLoading(false) }
     }
     void loadMilestones()

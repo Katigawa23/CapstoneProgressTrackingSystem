@@ -1,5 +1,8 @@
 "use client"
 
+import { fetchClientJson, invalidateClientData, isClientDataUnavailable, readClientData } from "@/lib/client-data-cache"
+import { DelayedLoading } from "@/components/ui/delayed-loading"
+
 import { LandingBannerSettings } from "@/components/landing-banner-settings"
 
 import * as React from "react"
@@ -130,11 +133,18 @@ export function SystemConfigurationPreview() {
 
   React.useEffect(() => {
     const controller = new AbortController()
-    void fetch("/api/project-configuration", { cache: "no-store", signal: controller.signal }).then(readResponse).then((payload) => {
+    const cached = readClientData<{ options?: ConfigOption[] }>("/api/project-configuration")
+    if (cached) {
+      setOptions(groupOptions(cached.options ?? []))
+      setLoading(false)
+    }
+    void fetchClientJson<{ options?: ConfigOption[] }>("/api/project-configuration", 10_000, loadAttempt > 0).then((payload) => {
       if (!controller.signal.aborted) setOptions(groupOptions(payload.options ?? []))
     }).catch((cause: unknown) => {
       if (controller.signal.aborted) return
-      setLoadFailed(true)
+      const unavailable = isClientDataUnavailable(cause)
+      if (unavailable) setOptions(emptyOptions())
+      setLoadFailed(!cached || unavailable)
       setError(cause instanceof TypeError ? "Couldn’t connect to load configuration options." :
         cause instanceof Error ? cause.message : "Failed to load configuration options.")
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
@@ -157,6 +167,7 @@ export function SystemConfigurationPreview() {
     try {
       const payload = await readResponse(await fetch("/api/project-configuration", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ category: categoryApiMap[category], label, programGroupTypes }) }))
       if (payload.option) setOptions((current) => ({ ...current, [category]: [...current[category], payload.option!] }))
+      invalidateClientData("/api/project-configuration")
       setDrafts((current) => ({ ...current, [category]: "" }))
       if (category === "programs") setNewProgramType([])
       setPendingAdd(null)
@@ -170,6 +181,7 @@ export function SystemConfigurationPreview() {
     setSaving(true); setDeleteError(null)
     try {
       await readResponse(await fetch(`/api/project-configuration?id=${encodeURIComponent(option.id)}`, { method: "DELETE" }))
+      invalidateClientData("/api/project-configuration")
       setOptions((current) => ({ ...current, [category]: current[category].filter((item) => item.id !== option.id) }))
       if (editing?.id === option.id) setEditing(null)
       setPendingDelete(null)
@@ -200,6 +212,7 @@ export function SystemConfigurationPreview() {
     try {
       const payload = await readResponse(await fetch("/api/project-configuration", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, label: newLabel, programGroupTypes }) }))
       if (payload.option) {
+        invalidateClientData("/api/project-configuration")
         const updated = payload.option
         setOptions((current) => ({ ...current, [category]: current[category].map((item) => item.id === updated.id ? updated : item) }))
       }
@@ -219,7 +232,7 @@ export function SystemConfigurationPreview() {
     </div>
     <LandingBannerSettings />
     {error ? <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-300">{error}</div> : null}
-    {loading ? <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-5 animate-spin" /> Loading configuration...</div> : loadFailed ? (
+    {loading ? <DelayedLoading><p role="status" className="text-sm text-muted-foreground">Loading configuration?</p></DelayedLoading> : loadFailed ? (
       <Button type="button" variant="outline" onClick={() => {
         setLoadFailed(false)
         setLoading(true)

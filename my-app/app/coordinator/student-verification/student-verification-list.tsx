@@ -26,12 +26,20 @@ export function StudentVerificationList({ initialStudents }: { initialStudents: 
 
   React.useEffect(() => {
     const controller = new AbortController()
+    let inFlight = false
     const refresh = async () => {
-      if (lock.current) return
+      if (lock.current || inFlight) return
+      inFlight = true
       const currentRequest = ++requestVersion.current
       try {
         const response = await fetch("/api/student-verification", { cache: "no-store", signal: controller.signal })
-        if (!response.ok) throw new Error(response.status === 403 ? "Your coordinator assignment has changed. Refresh this page to continue." : "Could not verify your current student list. Please refresh or try again.")
+        if (!response.ok) {
+          if ([401, 403].includes(response.status) && currentRequest === requestVersion.current) {
+            setStudents([])
+            setReview(null)
+          }
+          throw new Error(response.status === 403 ? "Your coordinator assignment has changed. Refresh this page to continue." : "Could not verify your current student list. Please refresh or try again.")
+        }
         const data = await response.json()
         if (!lock.current && currentRequest === requestVersion.current) {
           setStudents(data.students)
@@ -40,13 +48,11 @@ export function StudentVerificationList({ initialStudents }: { initialStudents: 
         }
       } catch (cause) {
         if (!controller.signal.aborted && currentRequest === requestVersion.current) {
-          setStudents([])
-          setReview(null)
           setLoadError(cause instanceof Error ? cause.message : "Could not refresh verification requests.")
         }
-      }
+      } finally { inFlight = false }
     }
-    const onFocus = () => { if (document.visibilityState === "visible" && !lock.current) { setStudents([]); void refresh() } }
+    const onFocus = () => { if (document.visibilityState === "visible" && !lock.current) void refresh() }
     window.addEventListener("focus", onFocus)
     document.addEventListener("visibilitychange", onFocus)
     void refresh()
