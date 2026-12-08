@@ -54,6 +54,19 @@ async function ensureSchema() {
       alter table project_configuration_options add column if not exists program_group_type_options jsonb;
       create unique index if not exists project_configuration_category_label_idx
       on project_configuration_options (category, lower(label));
+      create or replace function public.tracksphere_unique_group_type_labels(options jsonb)
+      returns boolean language sql immutable strict set search_path = pg_catalog as $$
+        select case when jsonb_typeof(options) <> 'array' then false else (
+          select count(*) = count(distinct lower(btrim(entry->>'label')))
+          from jsonb_array_elements(options) as entries(entry)
+        ) end
+      $$;
+      do $$ begin
+        alter table project_configuration_options
+          add constraint project_configuration_unique_group_type_labels
+          check (public.tracksphere_unique_group_type_labels(program_group_type_options)) not valid;
+      exception when duplicate_object then null;
+      end $$;
       create table if not exists application_migrations (
         key text primary key,
         applied_at timestamptz not null default now()

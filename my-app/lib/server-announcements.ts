@@ -1,6 +1,6 @@
 import { isSuperAdminViewer } from "@backend/auth/access-control"
 import { getMicrosoftProfilePhotos } from "@backend/repositories/users-repository"
-import { ensureCoordinatorAssignmentSchema, isAssignedCoordinator, listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-assignments"
+import { ensureCoordinatorAssignmentSchema, listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-assignments"
 import { ensureStudentProfileSchema } from "@/lib/server-student-profile"
 import { getDb } from "@/lib/server-db"
 import { ensureProjectsSchema } from "@/lib/server-project-repository"
@@ -86,10 +86,11 @@ function ensureSchema() {
 
 export async function getAnnouncementPublisher(actor: Actor): Promise<Publisher | null> {
   if (actor.role === "admin" && isSuperAdminViewer(actor.id)) return "Super Admin"
-  if (actor.role === "faculty" && await isAssignedCoordinator(actor.id)) return "Coordinator"
+  if (actor.role === "faculty") {
+    return (await listAssignedCoordinatorProgramLabels(actor.id)).length ? "Coordinator" : null
+  }
   if (process.env.NODE_ENV === "production" && actor.id.startsWith("tester-")) return null
   if (actor.role === "admin") return "Super Admin"
-  if (actor.role === "faculty" && actor.id === "tester-coordinator") return "Coordinator"
   return null
 }
 
@@ -169,11 +170,10 @@ export async function getAnnouncementTargets(actor: Actor, publisher: Publisher)
   const programs = await listAssignedCoordinatorProgramLabels(actor.id)
   const { rows: groups } = await getDb().query<{ id: string; title: string }>(`
     select p.id, p.project_name as title from projects p
-    join users u on u.microsoft_user_id = p.owner_user_id and u.tenant_id = $3
-    where not p.is_archived and (lower(p.program) = any($2::text[])
-      or ($1 = 'tester-coordinator' and p.owner_user_id = $1))
+    join users u on u.microsoft_user_id = p.owner_user_id and u.tenant_id = $2
+    where not p.is_archived and lower(p.program) = any($1::text[])
     order by p.project_name
-  `, [actor.id, programs.map((label) => label.toLowerCase()), actor.tenantId])
+  `, [programs.map((label) => label.toLowerCase()), actor.tenantId])
   return { programs, groups }
 }
 

@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { useState, type ComponentProps } from "react"
 import { Check, Circle, Eye, EyeOff } from "lucide-react"
@@ -25,14 +25,14 @@ export function PasswordField({ label, ...props }: ComponentProps<typeof Input> 
   )
 }
 
-export function PasswordChecklist({ id, checks }: { id: string; checks: ReturnType<typeof getAdminPasswordChecks> }) {
+export function PasswordChecklist({ id, checks, showUnmetErrors = false }: { id: string; showUnmetErrors?: boolean; checks: ReturnType<typeof getAdminPasswordChecks> }) {
   if (!checks.length) return null
   return (
     <ul id={id} className="mt-1 grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">
       {checks.map(({ label, met }) => {
         const Icon = met ? Check : Circle
         return (
-          <li key={label} className={`flex items-center gap-1.5 ${met ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>
+          <li key={label} className={`flex items-center gap-1.5 ${met ? "text-emerald-700 dark:text-emerald-400" : showUnmetErrors ? "text-destructive" : "text-muted-foreground"}`}>
             <Icon aria-hidden="true" className="size-3.5 shrink-0" />
             {label}<span className="sr-only">{met ? " (met)" : " (not yet met)"}</span>
           </li>

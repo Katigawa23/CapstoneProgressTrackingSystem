@@ -259,6 +259,23 @@ export default function Navbar() {
                   Admin Login
                 </Button>
 
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full font-semibold"
+                  onClick={() => window.location.assign("/api/auth/tester/coordinator?redirect=/coordinator")}
+                >
+                  Coordinator Tester Login
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full font-semibold"
+                  onClick={() => window.location.assign("/api/auth/tester/faculty?redirect=/dashboard")}
+                >
+                  Adviser Tester Login
+                </Button>
               </div>}
             </DialogContent>
           </Dialog>

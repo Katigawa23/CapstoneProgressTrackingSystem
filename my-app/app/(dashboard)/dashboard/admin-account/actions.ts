@@ -1,10 +1,14 @@
-"use server"
+﻿"use server"
 
 import { isSuperAdminViewer } from "@backend/auth/access-control"
 import { readAuthenticatedUser } from "@/lib/server-auth"
-import { getAdminAccount, isAdminUsername, normalizeAdminUsername, prepareRecoveryEmail, updateAdminCredentials } from "@/lib/server-admin-credentials"
-import { adminPasswordRequirements, isNewAdminPassword } from "@/lib/admin-password-policy"
-import { getAdminRecoveryMailConfiguration, normalizeRecoveryEmail, sendAdminRecoveryEmail } from "@/lib/server-admin-recovery-email"
+import { getAdminAccount, getVerifiedPasswordHash, prepareRecoveryEmail, updateAdminCredentials } from "@/lib/server-admin-credentials"
+import { accountFieldMessages, normalizeAdminUsername, normalizeRecoveryEmail, validateAdminAccount, type AccountFieldErrors } from "@/lib/admin-account-validation"
+import { getAdminRecoveryMailConfiguration, sendAdminRecoveryEmail } from "@/lib/server-admin-recovery-email"
+
+type ActionResult = { fieldErrors?: AccountFieldErrors; error?: string }
+type AccountResult = ActionResult & { username?: string }
+type RecoveryResult = ActionResult & { email?: string }
 
 export async function loadAdminAccount() {
   const user = await readAuthenticatedUser()
@@ -12,35 +16,46 @@ export async function loadAdminAccount() {
   return getAdminAccount()
 }
 
-export async function saveAdminRecoveryEmail(form: FormData) {
+export async function checkAdminCurrentPassword(password: string) {
+  const user = await readAuthenticatedUser()
+  if (!isSuperAdminViewer(user?.id)) return false
+  return Boolean(typeof password === "string" && await getVerifiedPasswordHash(password))
+}
+
+export async function saveAdminRecoveryEmail(form: FormData): Promise<RecoveryResult> {
   const user = await readAuthenticatedUser()
   if (!isSuperAdminViewer(user?.id)) return { error: "Super Admin access is required." }
+  const fieldErrors = validateAdminAccount(form, "recovery")
   const email = normalizeRecoveryEmail(form.get("recoveryEmail"))
-  const current = form.get("currentPassword")
-  if (!email) return { error: "Enter a valid recovery email address." }
-  if (typeof current !== "string" || !current) return { error: "Enter your current password to change your recovery email." }
   try {
+    const hash = fieldErrors.currentPassword ? null : await getVerifiedPasswordHash(String(form.get("currentPassword")))
+    if (!hash) fieldErrors.currentPassword = accountFieldMessages.currentPassword
+    if (fieldErrors.recoveryEmail || !email || !hash) return { fieldErrors }
     const config = getAdminRecoveryMailConfiguration()
-    const result = await prepareRecoveryEmail(email, current)
+    const result = await prepareRecoveryEmail(email, hash)
     if (!result.token) return { error: result.error }
     await sendAdminRecoveryEmail(config, email, result.token, "verify")
     return { email }
   } catch {
-    return { error: "Could not send the verification link. Try again in a minute." }
+    return { fieldErrors, error: "Could not send the verification link. Try again in a minute." }
   }
 }
 
-export async function saveAdminAccount(form: FormData) {
+export async function saveAdminAccount(form: FormData): Promise<AccountResult> {
   const user = await readAuthenticatedUser()
   if (!isSuperAdminViewer(user?.id)) return { error: "Super Admin access is required." }
-  const username = normalizeAdminUsername(form.get("username"))
-  const current = form.get("currentPassword")
-  const password = form.get("newPassword")
-  if (!isAdminUsername(username)) return { error: "Use 3 to 40 characters for your username. Start with a letter or number and use only letters, numbers, dots, underscores, or hyphens." }
-  if (password !== "" && !isNewAdminPassword(password)) return { error: adminPasswordRequirements }
-  if (password !== form.get("confirmPassword")) return { error: "The new passwords do not match." }
-  if (typeof current !== "string" || !await updateAdminCredentials(username, current, password)) {
-    return { error: "Your current password could not be verified. Check it and try again." }
+  const fieldErrors = validateAdminAccount(form, "save")
+  const current = String(form.get("currentPassword"))
+  try {
+    const hash = fieldErrors.currentPassword ? null : await getVerifiedPasswordHash(current)
+    if (!hash) fieldErrors.currentPassword = accountFieldMessages.currentPassword
+    if (!hash || Object.keys(fieldErrors).length) return { fieldErrors }
+    const username = normalizeAdminUsername(form.get("username"))
+    if (!await updateAdminCredentials(username, String(form.get("newPassword")) || current, hash)) {
+      return { error: "Account settings changed. Check your current password and try again." }
+    }
+    return { username }
+  } catch {
+    return { fieldErrors, error: "Could not save account settings. Try again." }
   }
-  return { username }
 }

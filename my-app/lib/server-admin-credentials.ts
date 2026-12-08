@@ -1,12 +1,14 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto"
+﻿import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto"
 import { promisify } from "node:util"
 import { getDb } from "@/lib/server-db"
 import { isNewAdminPassword, minAdminPasswordLength, maxAdminPasswordLength } from "@/lib/admin-password-policy"
 import { SUPER_ADMIN_VIEWER_ID } from "@backend/auth/access-control"
 import { ensureActiveSessionSchema } from "@/lib/server-active-session"
 
+import { isAdminUsername, normalizeAdminUsername } from "@/lib/admin-account-validation"
+
 const deriveKey = promisify(scrypt)
-const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,39}$/
+
 let schemaReady: Promise<void> | undefined
 
 function ensureSchema() {
@@ -31,14 +33,6 @@ function ensureSchema() {
     throw error
   })
   return schemaReady
-}
-
-export function normalizeAdminUsername(value: unknown) {
-  return typeof value === "string" ? value.trim().toLowerCase() : ""
-}
-
-export function isAdminUsername(value: string) {
-  return usernamePattern.test(value)
 }
 
 async function hashPassword(password: string) {
@@ -122,7 +116,7 @@ export async function getAdminAccount() {
   return row ?? { username: "", recoveryEmail: null, pendingEmail: null }
 }
 
-async function getVerifiedPasswordHash(currentPassword: string) {
+export async function getVerifiedPasswordHash(currentPassword: string) {
   if (!currentPassword || currentPassword.length > maxAdminPasswordLength) return null
   await ensureSchema()
   const { rows: [row] } = await getDb().query<{ password_hash: string }>(
@@ -131,15 +125,13 @@ async function getVerifiedPasswordHash(currentPassword: string) {
   return row && await matchesPassword(currentPassword, row.password_hash) ? row.password_hash : null
 }
 
-export async function updateAdminCredentials(username: string, currentPassword: string, newPassword: string) {
-  const hash = await getVerifiedPasswordHash(currentPassword)
-  if (!hash) return false
+export async function updateAdminCredentials(username: string, password: string, hash: string) {
   const result = await getDb().query(`update tracksphere_private.admin_credentials
     set username=$1, password_hash=$2, failed_attempts=0, locked_until=null, reset_token_hash=null, reset_expires_at=null
     where id and password_hash=$3`, [
     username,
     // Rotate the salt for either change so concurrent updates cannot overwrite each other.
-    await hashPassword(newPassword || currentPassword),
+    await hashPassword(password),
     hash,
   ])
   return result.rowCount === 1
@@ -148,9 +140,7 @@ export async function updateAdminCredentials(username: string, currentPassword: 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex")
 const validToken = (token: string) => /^[a-f0-9]{64}$/.test(token)
 
-export async function prepareRecoveryEmail(email: string, currentPassword: string) {
-  const hash = await getVerifiedPasswordHash(currentPassword)
-  if (!hash) return { error: "Check your current password and try again." }
+export async function prepareRecoveryEmail(email: string, hash: string) {
   const token = randomBytes(32).toString("hex")
   const result = await getDb().query(`
     update tracksphere_private.admin_credentials set pending_recovery_email=$1,
@@ -169,6 +159,7 @@ export async function confirmRecoveryEmail(token: string) {
       pending_recovery_email=null, recovery_token_hash=null, recovery_expires_at=null,
       reset_token_hash=null, reset_expires_at=null
     where id and recovery_token_hash=$1 and recovery_expires_at > now()
+      and pending_recovery_email is not null
   `, [hashToken(token)])
   return result.rowCount === 1
 }
