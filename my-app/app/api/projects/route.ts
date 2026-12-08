@@ -15,7 +15,7 @@ import {
   getProgramOptionWorkflow,
 } from "@/lib/projects"
 import { canCreateProject, isUserRole } from "@/lib/rbac"
-import { isAssignedCoordinator, listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-assignments"
+import { listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-assignments"
 import { hasInvalidTaskTitleCharacters, TASK_TITLE_CHARACTERS_ERROR, validateDisplayName } from "@/lib/text-validation"
 import { notifyProjectEmailEvent } from "@/lib/server-project-email-events"
 import {
@@ -64,12 +64,16 @@ export async function POST(request: Request) {
   try {
     const user = await requireAuthenticatedUser()
 
-    const coordinatorAssigned = user.role === "faculty" && await isAssignedCoordinator(user.id)
-    if (!isUserRole(user.role) || (!canCreateProject(user.role, user.id) && !coordinatorAssigned)) {
+    if (!isUserRole(user.role) || (user.role !== "faculty" && !canCreateProject(user.role, user.id))) {
       return NextResponse.json(
         { error: "You do not have permission to create a project." },
         { status: 403 }
       )
+    }
+
+    const assignedPrograms = await listAssignedCoordinatorProgramLabels(user.id)
+    if (!assignedPrograms.length) {
+      return NextResponse.json({ error: "This coordinator has no assigned program. Ask the administrator to assign one before creating a group." }, { status: 403 })
     }
 
     stage = "validation"
@@ -103,18 +107,12 @@ export async function POST(request: Request) {
     const name = rawName.trim()
     let program = typeof body.program === "string" ? body.program.trim() : ""
     const syTerm = typeof body.syTerm === "string" ? body.syTerm.trim() : ""
-    if (user.role === "faculty") {
-      const assignedPrograms = await listAssignedCoordinatorProgramLabels(user.id)
-      if (!assignedPrograms.length) {
-        return NextResponse.json({ error: "This coordinator has no assigned program. Ask the administrator to assign one before creating a group." }, { status: 403 })
-      }
-      if (!program && assignedPrograms.length === 1) program = assignedPrograms[0]
-      const assignedProgram = assignedPrograms.find((label) => label.toLowerCase() === program.toLowerCase())
-      if (program && !assignedProgram) {
-        return NextResponse.json({ error: "You can only create groups for your assigned program." }, { status: 403 })
-      }
-      if (assignedProgram) program = assignedProgram
+    if (!program && assignedPrograms.length === 1) program = assignedPrograms[0]
+    const assignedProgram = assignedPrograms.find((label) => label.toLowerCase() === program.toLowerCase())
+    if (program && !assignedProgram) {
+      return NextResponse.json({ error: "You can only create groups for your assigned program." }, { status: 403 })
     }
+    if (assignedProgram) program = assignedProgram
     const selectedGroupType = typeof body.projectType === "string" ? body.projectType.trim() : ""
     let projectType = selectedGroupType
     let groupTypeLabel: string | undefined

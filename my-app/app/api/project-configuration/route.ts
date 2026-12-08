@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     const user = await requireAuthenticatedUser()
     if (user.id !== "tester-admin") return NextResponse.json({ error: "Superadmin access is required." }, { status: 403 })
     const body = (await request.json()) as { category?: ProjectConfigurationCategory; label?: string; programGroupTypes?: unknown }
-    const label = body.label?.trim() ?? ""
+    const label = typeof body.label === "string" ? body.label.trim() : ""
     if (!body.category || !categories.has(body.category) || !label || label.length > PROJECT_METADATA_MAX_LENGTH) {
       return NextResponse.json({ error: "A valid category and label are required." }, { status: 400 })
     }
@@ -91,7 +91,7 @@ export async function PATCH(request: Request) {
     const user = await requireAuthenticatedUser()
     if (user.id !== "tester-admin") return NextResponse.json({ error: "Superadmin access is required." }, { status: 403 })
     const body = (await request.json()) as { id?: string; label?: string; programGroupTypes?: unknown }
-    const label = body.label?.trim() ?? ""
+    const label = typeof body.label === "string" ? body.label.trim() : ""
     if (!body.id || !label || label.length > PROJECT_METADATA_MAX_LENGTH) {
       return NextResponse.json({ error: "A valid option and label are required." }, { status: 400 })
     }

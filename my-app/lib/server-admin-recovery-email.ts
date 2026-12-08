@@ -1,9 +1,4 @@
-import { createTrackSphereMailTransport, getTaskEmailConfiguration } from "@/lib/server-notification-email"
-
-export function normalizeRecoveryEmail(value: FormDataEntryValue | null) {
-  const email = typeof value === "string" ? value.trim().toLowerCase() : ""
-  return email.length <= 254 && /^[^\s@<>,;:"()\\]+@[^\s@<>,;:"()\\]+\.[^\s@<>,;:"()\\]+$/.test(email) ? email : null
-}
+﻿import { createTrackSphereMailTransport, getTaskEmailConfiguration } from "@/lib/server-notification-email"
 
 export function getAdminRecoveryMailConfiguration() {
   const config = getTaskEmailConfiguration()

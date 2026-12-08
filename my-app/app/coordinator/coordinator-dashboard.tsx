@@ -287,14 +287,14 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
           </div>
 
           <div className="flex min-w-0 items-center gap-2">
-            {openProjectCreation ? <Button
+            {openProjectCreation && activeProgram ? <Button
               type="button"
               className="shrink-0 rounded-lg px-4 sm:px-5"
               style={{
                 backgroundColor: "var(--brand-primary-fixed)",
                 color: "var(--brand-primary-fixed-foreground)",
               }}
-              onClick={() => openProjectCreation(activeProgram || undefined)}
+              onClick={() => openProjectCreation(activeProgram)}
             >
               <Plus aria-hidden="true" />
               Create
@@ -379,7 +379,9 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
 
         {filteredGroups.length === 0 ? (
           <div className="rounded-lg border border-dashed px-6 py-10 text-center text-sm text-muted-foreground dark:border-[var(--border)]">
-            {normalizedSearch ? "No matching groups found." : "No groups yet. Click Create to add your first group."}
+            {!activeProgram
+              ? "Ask the administrator to assign you to a program before creating a group."
+              : normalizedSearch ? "No matching groups found." : "No groups yet. Click Create to add your first group."}
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

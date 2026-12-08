@@ -111,6 +111,12 @@ test('only Super Admin can configure a program group type, and new programs requ
   userId = 'tester-admin'
   assert.equal((await POST(request({ category: 'program' }))).status, 400)
   assert.equal((await POST(request({ category: 'program', programGroupTypes: ['Invalid'] }))).status, 400)
+  const duplicateTypes = [
+    { label: 'Field Study', workflow: 'Research' },
+    { label: ' field study ', workflow: 'Research' },
+  ]
+  assert.equal((await POST(request({ category: 'program', programGroupTypes: duplicateTypes }))).status, 400)
+  assert.equal((await PATCH(request({ id: 'program-id', programGroupTypes: duplicateTypes }))).status, 400)
   assert.equal((await POST(request({ category: 'program', programGroupTypes: [{ label: 'Capstone', workflow: 'Capstone' }, { label: 'Feasibility Study', workflow: 'Capstone' }] }))).status, 201)
   assert.deepEqual((await PATCH(request({ id: 'program-id', programGroupTypes: [{ label: 'Field Study', workflow: 'Research' }] }))).option.programGroupTypes.map(({ label, workflow }) => [label, workflow]), [['Field Study', 'Research']])
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['program', 'BS Computer Science', [{ label: 'Capstone', workflow: 'Capstone' }, { label: 'Feasibility Study', workflow: 'Capstone' }]], ['program-id', 'BS Computer Science', [{ label: 'Field Study', workflow: 'Research' }]]])
@@ -163,6 +169,7 @@ test('assigning the same faculty to two programs preserves both assignments', as
 
 test('group creation reports expired sessions and invalid form data accurately', async () => {
   let authenticated = false
+  let programs = []
   const { POST } = loadRoute('../app/api/projects/route.ts', {
     'node:crypto': { randomUUID: () => 'test-request-id' },
     'next/cache': {},
@@ -175,7 +182,7 @@ test('group creation reports expired sessions and invalid form data accurately',
     '@/lib/projects': {},
     '@/lib/rbac': { isUserRole: () => true, canCreateProject: () => true },
     '@/lib/server-project-configuration': {},
-    '@/lib/server-coordinator-assignments': { isAssignedCoordinator: async () => true },
+    '@/lib/server-coordinator-assignments': { listAssignedCoordinatorProgramLabels: async () => programs },
     '@/lib/text-validation': {},
     '@/lib/server-project-email-events': {},
     '@/lib/capstone-calendar': { isCapstoneProject: (value) => /\bcapstone\b/i.test(value) },
@@ -183,6 +190,8 @@ test('group creation reports expired sessions and invalid form data accurately',
   })
   assert.equal((await POST({})).status, 401)
   authenticated = true
+  assert.equal((await POST({})).status, 403)
+  programs = ['BSIT']
   assert.equal((await POST({ json: async () => { throw new SyntaxError('invalid JSON') } })).status, 400)
 })
 
