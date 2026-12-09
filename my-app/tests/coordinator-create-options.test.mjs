@@ -299,3 +299,34 @@ test('coordinator lookup passes the selected program and applies faculty filteri
   await GET({ url: 'http://localhost/api/registered-users?role=faculty&q=Reyes' })
   assert.deepEqual(calls, [['coordinator', 'tenant', 'Ana', 'BSIT'], ['faculty', 'Reyes']])
 })
+
+test('student management requests require one assigned program and pass it to every database action', async () => {
+  const programId = '10000000-0000-4000-8000-000000000001'
+  const otherProgram = '10000000-0000-4000-8000-000000000002'
+  const unassigned = '10000000-0000-4000-8000-000000000003'
+  const studentId = '10000000-0000-4000-8000-000000000004'
+  const calls = []
+  const { GET, POST, PATCH } = loadRoute('../app/api/authorized-students/route.ts', {
+    '@/lib/server-auth': { readAuthenticatedUser: async () => ({ id: 'coordinator', role: 'faculty' }) },
+    '@/lib/server-coordinator-assignments': { listAssignedCoordinatorPrograms: async () => [{ id: programId }, { id: otherProgram }] },
+    '@/lib/coordinator-program-context': { coordinatorProgramParam: 'programId' },
+    '@/lib/server-authorized-students': {
+      listAuthorizedStudents: async (_actor, id) => { calls.push(['list', id]); return [] },
+      addAuthorizedStudents: async (_actor, id) => { calls.push(['add', id]); return true },
+      setAuthorizedStudentStatus: async (_actor, id, ids) => {
+        calls.push(['change', id, ...ids]); return 'forbidden'
+      },
+    },
+  })
+  const request = (id, body) => ({
+    url: 'https://example.test/api/authorized-students' + (id ? '?programId=' + id : ''),
+    json: async () => body,
+  })
+  assert.equal((await GET(request())).status, 403)
+  assert.equal((await GET(request(unassigned))).status, 403)
+  await GET(request(programId))
+  assert.equal((await POST(request(programId, { programId: otherProgram }))).status, 403)
+  assert.equal((await POST(request(programId, { yearLevel: '3rd Year', emails: ['student@alabang.sti.edu.ph'] }))).status, 201)
+  assert.equal((await PATCH(request(programId, { ids: [studentId], status: 'disabled' }))).status, 403)
+  assert.deepEqual(calls, [['list', programId], ['add', programId], ['change', programId, studentId]])
+})

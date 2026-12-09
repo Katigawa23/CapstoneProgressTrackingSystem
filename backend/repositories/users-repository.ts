@@ -110,8 +110,6 @@ export async function ensureMicrosoftLoginSchema() {
         // Existing accounts keep access; only newly registered accounts need onboarding.
         await getDb().query(`
           alter table users add column if not exists microsoft_profile_photo text;
-          alter table users add column if not exists student_profile_required boolean not null default false;
-          alter table users alter column student_profile_required set default true;
 alter table public.users add column if not exists faculty_verification_status text not null default 'approved' check (faculty_verification_status in ('pending','approved','rejected'));
 alter table public.users alter column faculty_verification_status set default 'pending';
 do $$ begin

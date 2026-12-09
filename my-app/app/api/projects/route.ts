@@ -95,6 +95,7 @@ export async function POST(request: Request) {
       }>
       transferMemberUserIds?: string[]
       program?: string
+      programId?: string
       yearLevel?: string
       syTerm?: string
       projectType?: string
@@ -113,6 +114,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "You can only create groups for your assigned program." }, { status: 403 })
     }
     if (assignedProgram) program = assignedProgram
+    const studentProgramId = body.programId
+    if (studentProgramId !== undefined && (user.role !== "faculty" || typeof studentProgramId !== "string" ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(studentProgramId))) {
+      return NextResponse.json({ error: "Choose a valid program for this group." }, { status: 400 })
+    }
     const selectedGroupType = typeof body.projectType === "string" ? body.projectType.trim() : ""
     let projectType = selectedGroupType
     let groupTypeLabel: string | undefined
@@ -218,7 +224,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "SY term is required" }, { status: 400 })
     }
 
-    if (user.role === "faculty") {
+    if (studentProgramId) {
+      const studentIds = new Set(memberUserIds)
+      if (!studentIds.size || memberUserIds.includes(user.id) || memberAccess.some((member) =>
+        studentIds.has(member.userId) ? member.role !== "student" || member.canCreateSprint
+          : !["faculty", "adviser"].includes(member.role))) {
+        return NextResponse.json({ error: "Select eligible students and a verified adviser." }, { status: 403 })
+      }
+      const adviserIds = normalizedMemberUserIds.filter((id) => !studentIds.has(id))
+      if (adviserIds.length) {
+        const { rows } = await getDb().query<{ id: string }>(
+          `select microsoft_user_id as id from users
+           where microsoft_user_id=any($1::text[]) and tenant_id=$2
+             and role in ('faculty','adviser') and faculty_verification_status='approved' and name=any($3::text[])`,
+          [adviserIds, user.tenantId, advisers],
+        )
+        if (adviserIds.some((id) => !rows.some((row) => row.id === id))) {
+          return NextResponse.json({ error: "Only verified faculty can be assigned as adviser." }, { status: 403 })
+        }
+      }
+    } else if (user.role === "faculty") {
       // Read actual roles from the database; never trust memberAccess.role from the browser.
       const candidates = [...new Set([...memberUserIds, ...normalizedMemberUserIds])].filter((id) => id !== user.id)
       const records = await getDb().query<{ id: string; role: string }>(
@@ -226,7 +251,7 @@ export async function POST(request: Request) {
       const studentIds = records.rows.filter((row) => row.role === "student").map((row) => row.id)
       if (candidates.some((id) => !records.rows.some((row) => row.id === id)) ||
           !await canAssignStudentsToProgram(user.id, user.tenantId, program, studentIds)) {
-        return NextResponse.json({ error: "Only verified students in your assigned program can be added to this group." }, { status: 403 })
+        return NextResponse.json({ error: "Only authorized students in your assigned program can be added to this group." }, { status: 403 })
       }
     }
 
@@ -241,6 +266,7 @@ export async function POST(request: Request) {
       exclusiveStudentUserIds: memberUserIds,
       memberAccess,
       transferMemberUserIds,
+      ...(studentProgramId ? { studentProgram: { id: studentProgramId, tenantId: user.tenantId } } : {}),
       program: program.slice(0, PROJECT_METADATA_MAX_LENGTH),
       yearLevel: yearLevel.slice(0, PROJECT_METADATA_MAX_LENGTH),
       syTerm: syTerm.slice(0, PROJECT_METADATA_MAX_LENGTH),
@@ -255,6 +281,9 @@ export async function POST(request: Request) {
       actorName: user.name, type: "adviser_assigned", eventId: project.id })
     return NextResponse.json({ project }, { status: 201 })
   } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "STUDENT_SELECTION_INVALID") {
+      return NextResponse.json({ error: "Select students with authorized access in the current program and try again." }, { status: 403 })
+    }
     if (error instanceof Error && error.message === "Unauthorized") {
       return NextResponse.json({ error: "Your session expired. Sign in again to create a group." }, { status: 401 })
     }

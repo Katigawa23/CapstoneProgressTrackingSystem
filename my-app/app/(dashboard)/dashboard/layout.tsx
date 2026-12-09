@@ -1,4 +1,5 @@
 import { getMicrosoftProfilePhoto } from "@backend/repositories/users-repository"
+import { STUDENT_ACCESS_COOKIE, readStudentAccessCookie } from "@backend/auth/session"
 import { getFacultyAccessState } from "@/lib/server-faculty-verification"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
@@ -12,9 +13,7 @@ import {
 import { DashboardLayoutShell } from "./layout-shell"
 import { getDashboardProjectsData } from "./data"
 import { isAssignedCoordinator } from "@/lib/server-coordinator-assignments"
-import { needsStudentProfileSetup, getStudentAccessState } from "@/lib/server-student-profile"
-import { listProjectConfigurationOptions } from "@/lib/server-project-configuration"
-import { StudentProfileSetup } from "./components/student-profile-setup"
+import { hasAuthorizedStudentAccess } from "@/lib/server-authorized-students"
 
 export default async function DashboardLayout({
   children,
@@ -26,11 +25,11 @@ export default async function DashboardLayout({
     readAuthenticatedUser(true),
     getDashboardProjectsData(),
   ])
-  if (authenticatedUser?.role === "faculty" && (await getFacultyAccessState(authenticatedUser.id)).status !== "approved") redirect("/faculty-verification")
-  if (authenticatedUser?.role === "student") {
-    const access = await getStudentAccessState(authenticatedUser.id)
-    if (access.required && access.profileComplete && access.status !== "approved") redirect("/student-verification")
+  if (!authenticatedUser) {
+    redirect(readStudentAccessCookie(cookieStore.get(STUDENT_ACCESS_COOKIE)?.value) ? "/student-access-restricted" : "/")
   }
+  if (authenticatedUser?.role === "faculty" && (await getFacultyAccessState(authenticatedUser.id)).status !== "approved") redirect("/faculty-verification")
+  if (authenticatedUser?.role === "student" && !await hasAuthorizedStudentAccess(authenticatedUser)) redirect("/student-access-restricted")
   const coordinatorMode = authenticatedUser?.id
     ? authenticatedUser.id === "tester-coordinator" || await isAssignedCoordinator(authenticatedUser.id)
     : false
@@ -40,10 +39,6 @@ export default async function DashboardLayout({
     )?.value ?? null
   const initialTeam =
     initialProjects.find((project) => project.id === selectedProjectId) ?? initialProjects[0] ?? null
-  const needsStudentProfile = authenticatedUser?.role === "student" &&
-    await needsStudentProfileSetup(authenticatedUser.id)
-  const profileOptions = needsStudentProfile ? await listProjectConfigurationOptions() : []
-
   const profilePhoto = authenticatedUser ? await getMicrosoftProfilePhoto(authenticatedUser.id) : null
 
   return (
@@ -68,19 +63,7 @@ export default async function DashboardLayout({
       initialProjects={initialProjects}
       initialTeam={initialTeam}
     >
-      {needsStudentProfile && authenticatedUser ? <>
-        <div aria-hidden="true" className="pointer-events-none select-none space-y-6 p-4 blur-sm">
-          <div className="h-8 w-52 rounded bg-muted" />
-          <div className="h-px bg-border" />
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((item) => <div key={item} className="h-40 rounded-xl border bg-card" />)}</div>
-        </div>
-        <StudentProfileSetup
-        key={authenticatedUser.id}
-        name={authenticatedUser.name}
-        email={authenticatedUser.email}
-        programs={profileOptions.filter((option) => option.category === "program").map((option) => option.label)}
-        yearLevels={profileOptions.filter((option) => option.category === "year_level").map((option) => option.label)}
-      /></> : children}
+      {children}
     </DashboardLayoutShell>
   )
 }

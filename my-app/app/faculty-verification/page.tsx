@@ -2,7 +2,7 @@ import { FacultyResubmitButton } from "./resubmit-button"
 import { redirect } from "next/navigation"
 import { readAuthenticatedUser } from "@/lib/server-auth"
 import { getFacultyAccessState } from "@/lib/server-faculty-verification"
-import { VerificationRefresh } from "@/app/student-verification/verification-refresh"
+import { VerificationRefresh } from "@/components/verification-refresh"
 export const dynamic = "force-dynamic"
 export default async function FacultyWaitingPage() {
   const user = await readAuthenticatedUser(true)

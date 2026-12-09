@@ -2,10 +2,13 @@ import { createHmac, timingSafeEqual } from "crypto"
 
 export const AUTH_STATE_COOKIE = "tracksphere_oauth_state"
 export const AUTH_USER_COOKIE = "tracksphere_auth_user"
+export const STUDENT_ACCESS_COOKIE = "tracksphere_student_access"
+export const STUDENT_ACCESS_COOKIE_MS = 60 * 60 * 1000
 export const SURVEY_RESPONDENT_COOKIE = "tracksphere_survey_respondent"
 export const SURVEY_RESPONDENT_SESSION_MS = 24 * 60 * 60 * 1000
 
 type SurveyRespondent = { id: string; email: string }
+type RestrictedStudent = SurveyRespondent & { name: string; tenantId: string }
 
 type AuthCookieUser = {
   id: string
@@ -143,6 +146,7 @@ export function createUserCookieValue(user: {
 }
 
 export function readStateCookieValue(value: string | undefined) {
+  if (!value || !/^[\w-]+\.[\w-]+$/.test(value)) return null
   const payload = decodeSignedPayload<{ state: string; expiresAt: number }>(value)
 
   if (!payload || payload.expiresAt < Date.now()) {
@@ -153,6 +157,7 @@ export function readStateCookieValue(value: string | undefined) {
 }
 
 export function readUserCookieValue(value: string | undefined) {
+  if (!value || !/^[\w-]+\.[\w-]+$/.test(value)) return null
   const payload = decodeSignedPayload<AuthCookieUser>(value)
   const normalizedRole = normalizeAuthCookieRole(payload?.role)
 
@@ -174,6 +179,23 @@ export function readUserCookieValue(value: string | undefined) {
     ...payload,
     role: normalizedRole,
   }
+}
+
+export function createStudentAccessCookie(student: RestrictedStudent) {
+  if (!getSessionSecret()) throw new Error("Student access checks require a signing secret")
+  return encodeSignedPayload({
+    id: student.id, email: student.email, name: student.name, tenantId: student.tenantId,
+    purpose: "student-access", expiresAt: Date.now() + STUDENT_ACCESS_COOKIE_MS,
+  })
+}
+
+export function readStudentAccessCookie(value: string | undefined): RestrictedStudent | null {
+  if (!value || !/^[\w-]+\.[\w-]+$/.test(value)) return null
+  const student = decodeSignedPayload<RestrictedStudent & { purpose: string; expiresAt: number }>(value)
+  if (!student || student.purpose !== "student-access" || !Number.isFinite(student.expiresAt) ||
+    student.expiresAt <= Date.now() || typeof student.id !== "string" || !student.id ||
+    typeof student.email !== "string" || typeof student.name !== "string" || typeof student.tenantId !== "string") return null
+  return { id: student.id, email: student.email, name: student.name, tenantId: student.tenantId }
 }
 
 export function getAuthCookieOptions(expires?: Date) {

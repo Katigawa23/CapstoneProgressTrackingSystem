@@ -139,16 +139,20 @@ export async function isAssignedCoordinator(userId: string) {
   return result.rows[0]?.assigned === true
 }
 
-export async function listAssignedCoordinatorProgramLabels(userId: string) {
+export async function listAssignedCoordinatorPrograms(userId: string) {
   await ensureSchema()
-  const result = await getDb().query<{ label: string }>(`
-    select option.label
+  const result = await getDb().query<{ id: string; label: string }>(`
+    select option.id, option.label
     from program_coordinator_assignments assignment
     inner join project_configuration_options option on option.id = assignment.program_option_id
     where assignment.faculty_user_id = $1 and option.category = 'program'
     order by option.display_order, option.label
   `, [userId])
-  return result.rows.map((row) => row.label)
+  return result.rows
+}
+
+export async function listAssignedCoordinatorProgramLabels(userId: string) {
+  return (await listAssignedCoordinatorPrograms(userId)).map(({ label }) => label)
 }
 
 export async function listCoordinatorArchivePrograms(user: { id: string; role: string }) {

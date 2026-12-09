@@ -8,6 +8,7 @@ import { getUserScopedProjectCookieKey, PROJECT_COOKIE_KEY } from "@/lib/project
 import { readAuthenticatedUser } from "@/lib/server-auth"
 import { isAssignedCoordinator } from "@/lib/server-coordinator-assignments"
 import { getMicrosoftProfilePhoto } from "@backend/repositories/users-repository"
+import { hasAuthorizedStudentAccess } from "@/lib/server-authorized-students"
 
 export default async function CoordinatorLayout({ children }: { children: React.ReactNode }) {
   const [cookieStore, user, initialProjects] = await Promise.all([
@@ -17,6 +18,7 @@ export default async function CoordinatorLayout({ children }: { children: React.
   ])
 
   if (!user) redirect("/")
+  if (user.role === "student" && !await hasAuthorizedStudentAccess(user)) redirect("/student-access-restricted")
   if (user.role === "faculty" && (await getFacultyAccessState(user.id)).status !== "approved") redirect("/faculty-verification")
   if (user.id !== "tester-coordinator" && !(await isAssignedCoordinator(user.id))) redirect("/dashboard")
 
