@@ -11,6 +11,7 @@ import {
 } from "@backend/db/fallback"
 import { ensureMicrosoftLoginSchema } from "@backend/repositories/users-repository"
 import { ensureCoordinatorAssignmentSchema } from "@/lib/server-coordinator-assignments"
+import { lockGroupStudentSelections } from "@/lib/server-student-program-access"
 import {
   dashboardProjects,
   isResearchApproach,
@@ -71,6 +72,7 @@ type CreateProjectInput = {
     canCreateSprint: boolean
   }>
   transferMemberUserIds?: string[]
+  studentProgram?: { id: string; tenantId: string }
   program: string
   yearLevel: string
   syTerm: string
@@ -1160,13 +1162,29 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
           throw new ProjectNameConflictError(project.name)
         }
 
-        const requestedMemberUserIds = input.memberUserIds.filter(
-          (memberUserId) => memberUserId !== ownerUserId
-        )
-        const requestedStudentUserIds = (input.exclusiveStudentUserIds ?? input.memberUserIds).filter(
-          (memberUserId) => memberUserId !== ownerUserId
-        )
-        const approvedTransferIds = new Set(input.transferMemberUserIds ?? [])
+        const studentSelections = [...new Set(input.exclusiveStudentUserIds ?? input.memberUserIds)]
+          .filter((id) => id !== ownerUserId)
+        const eligible = input.studentProgram
+          ? await lockGroupStudentSelections(client, ownerUserId, input.studentProgram.tenantId,
+            input.studentProgram.id, project.program, studentSelections)
+          : null
+        if (input.studentProgram && !eligible) {
+          throw Object.assign(new Error("Student selection is no longer eligible."), { code: "STUDENT_SELECTION_INVALID" })
+        }
+        const resolveId = (id: string) => eligible?.get(id)?.id ?? id
+        const requestedStudentUserIds = [...new Set(studentSelections.map(resolveId))]
+        const requestedMemberUserIds = [...new Set([...input.memberUserIds.map(resolveId),
+          ...(eligible ? requestedStudentUserIds : [])])].filter((id) => id !== ownerUserId)
+        const memberAccess = (input.memberAccess ?? []).map((member) => ({ ...member, userId: resolveId(member.userId) }))
+        if (eligible) {
+          project.members = [...new Map([...eligible.values()].map(({ id, name }) => [id, name])).values()]
+          for (const id of requestedStudentUserIds) {
+            if (!memberAccess.some((member) => member.userId === id)) {
+              memberAccess.push({ userId: id, role: "student", canCreateSprint: false })
+            }
+          }
+        }
+        const approvedTransferIds = new Set((input.transferMemberUserIds ?? []).map(resolveId))
         stage = "check-students"
         if (requestedStudentUserIds.length) {
           await client.query(
@@ -1212,6 +1230,9 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
                    from unnest(project_member) as existing(member_name)
                    where existing.member_name not in (
                      select name from users where microsoft_user_id = any($1::text[])
+                     union all
+                     select email from public.authorized_students
+                     where ('authorized-student:' || id::text) = any($1::text[])
                    )
                  )
              where completed_at is null and not is_archived and member_user_ids && $1::text[]
@@ -1263,7 +1284,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
             project.id,
             ownerUserId,
             requestedMemberUserIds,
-            (input.sprintCreatorUserIds ?? []).filter((memberUserId) => memberUserId !== ownerUserId),
+            (input.sprintCreatorUserIds ?? []).map(resolveId).filter((memberUserId) => memberUserId !== ownerUserId),
             project.name,
             project.members,
             project.advisers,
@@ -1280,7 +1301,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
         stage = "sync-group"
         await syncProjectGroupFromProject(project.id, client)
         stage = "sync-member-access"
-        await insertProjectMemberAccessRecords(project.id, ownerUserId, input.memberAccess ?? [], client)
+        await insertProjectMemberAccessRecords(project.id, ownerUserId, memberAccess, client)
         const createdProject = mapRecord(result.rows[0])
         stage = "commit"
         await client.query("commit")
@@ -1299,6 +1320,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
       }
     },
     async () => {
+      if (input.studentProgram) throw new Error("Student selection requires database storage.")
       const project = normalizeProject(input)
       const records = await readFileRecords()
       const normalizedProjectName = normalizeProjectNameForComparison(project.name)

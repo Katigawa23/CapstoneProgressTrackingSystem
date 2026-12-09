@@ -123,6 +123,7 @@ type CookieStoreLike = {
 }
 
 export type CreateDashboardProjectInput = {
+  programId?: string
   researchApproach?: ResearchApproach
   name: string
   members: string[]
@@ -647,6 +648,7 @@ export function getDashboardProjectCollections(
 }
 
 export function createDashboardProject({
+  programId,
   name,
   members,
   advisers,
@@ -675,6 +677,7 @@ export function createDashboardProject({
       memberAccess: Array.isArray(memberAccess) ? memberAccess : [],
       transferMemberUserIds: Array.isArray(transferMemberUserIds) ? transferMemberUserIds : [],
       program: program.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
+      programId,
       yearLevel: yearLevel.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
       syTerm: syTerm.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
       projectType: projectType.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),

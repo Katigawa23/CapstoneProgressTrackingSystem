@@ -17,15 +17,29 @@ import {
   createUserCookieValue,
   getAuthCookieOptions,
   readStateCookieValue,
+  createStudentAccessCookie,
+  STUDENT_ACCESS_COOKIE,
+  STUDENT_ACCESS_COOKIE_MS,
 } from "@backend/auth/session"
 
 import { saveMicrosoftAccountLogin, getStoredUserRole, saveMicrosoftProfilePhoto } from "@backend/repositories/users-repository"
 import { createActiveSession } from "@/lib/server-active-session"
 import { getSurveySignInToken } from "@/lib/server-survey-respondent"
 import { isStiSurveyRespondent } from "@/lib/task-survey"
+import { activateAuthorizedStudent, hasAuthorizedStudentAccess } from "@/lib/server-authorized-students"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+
+function restrictStudent(request: NextRequest, user: MicrosoftUser) {
+  const response = NextResponse.redirect(new URL("/student-access-restricted", request.url))
+  for (const name of [AUTH_USER_COOKIE, AUTH_STATE_COOKIE, "redirect_after_login"]) {
+    response.cookies.set(name, "", { ...getAuthCookieOptions(new Date(0)), maxAge: 0 })
+  }
+  response.cookies.set(STUDENT_ACCESS_COOKIE, createStudentAccessCookie({ ...user, tenantId: getMicrosoftTenantId() }),
+    getAuthCookieOptions(new Date(Date.now() + STUDENT_ACCESS_COOKIE_MS)))
+  return response
+}
 
 function createCompletionUrl(
   request: NextRequest,
@@ -92,7 +106,9 @@ export async function GET(request: NextRequest) {
     }
 
     // âœ… SAVE TO DATABASE
+    if (user.role === "student" && !await hasAuthorizedStudentAccess(user, true)) return restrictStudent(request, user)
     await saveMicrosoftAccountLogin(user, getMicrosoftTenantId())
+    if (user.role === "student" && !await activateAuthorizedStudent(user)) return restrictStudent(request, user)
     if (accessToken && process.env.DATABASE_URL?.trim()) {
       try {
         const photo = await fetchMicrosoftProfilePhoto(accessToken)
@@ -104,9 +120,9 @@ export async function GET(request: NextRequest) {
     const sessionId = await createActiveSession(user.id)
 
     // âœ… redirect to completion page
-    const response = NextResponse.redirect(
-      createCompletionUrl(request, user, sessionId)
-    )
+    const response = NextResponse.redirect(user.role === "student"
+      ? new URL("/dashboard", request.url)
+      : createCompletionUrl(request, user, sessionId))
 
     response.cookies.set(AUTH_STATE_COOKIE, "", {
       ...getAuthCookieOptions(new Date(0)),
@@ -129,6 +145,7 @@ export async function GET(request: NextRequest) {
       }),
       getAuthCookieOptions(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000))
     )
+    response.cookies.set(STUDENT_ACCESS_COOKIE, "", { ...getAuthCookieOptions(), maxAge: 0 })
 
     return response
   } catch (error) {

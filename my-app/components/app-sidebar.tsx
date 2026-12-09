@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { coordinatorProgramHref, coordinatorProgramParam } from "@/lib/coordinator-program-context"
 import {
   Archive,
   BookOpen,
@@ -100,7 +101,7 @@ function NavList({ items }: { items: NavItem[] }) {
   return (
     <SidebarMenu>
       {[...items].sort((a, b) => a.title.localeCompare(b.title, "en")).map((item) => {
-        const active = item.external ? false : pathname === item.href
+        const active = !item.external && pathname === item.href.split("?")[0]
         const hasActiveChild =
           item.children?.some((child) => pathname === child.href || pathname.startsWith(`${child.href}/`)) ?? false
         const Icon = item.icon
@@ -193,7 +194,8 @@ function NavList({ items }: { items: NavItem[] }) {
                 <Link
                   href={item.href}
                   onClick={closeOnSelection}
-                  prefetch={isWorkspaceTab(item.href) || item.href === "/dashboard/system-configuration" ? false : undefined}
+                  prefetch={isWorkspaceTab(item.href) || item.href === "/dashboard/system-configuration" ||
+                    item.href === "/coordinator/student-management" ? false : undefined}
                   onNavigate={(event) => { if (workspace?.navigate(item.href)) event.preventDefault() }}
                   className="flex items-center gap-2"
                   target={item.external ? "_blank" : undefined}
@@ -321,6 +323,7 @@ export function AppSidebar({
   ).map((item) => coordinatorMode && item.href === "/dashboard/board"
     ? { ...item, href: "/coordinator/board" } : item)
   const isSuperAdmin = currentUserId === "tester-admin"
+  const activeCoordinatorProgram = useSearchParams().get(coordinatorProgramParam)
   const [adminAccountOpen, setAdminAccountOpen] = React.useState(false)
   const visibleDocumentationItems = filterItemsByRole(documentationItems, role).filter(
     (item) => !(coordinatorMode || isSuperAdmin) || item.href !== "/dashboard/archive"
@@ -330,7 +333,7 @@ export function AppSidebar({
     role
   ).filter(() => coordinatorMode && !isSuperAdmin)
   const visibleGroupItems = filterItemsByRole(groupItems, role)
-  const isCoordinatorGroupPickerPage = coordinatorMode && (pathname === "/coordinator" || pathname === "/coordinator/student-verification" || pathname === "/coordinator/completed-projects")
+  const isCoordinatorGroupPickerPage = coordinatorMode && (pathname === "/coordinator" || pathname === "/coordinator/student-management" || pathname === "/coordinator/completed-projects")
   const isProjectPickerPage =
     isCoordinatorGroupPickerPage ||
     pathname === "/dashboard/announcements" ||
@@ -494,7 +497,7 @@ export function AppSidebar({
                 <SidebarGroupLabel className="px-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Administration</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <NavList items={[
-                    { title: "Student Verification", href: "/coordinator/student-verification", icon: UserRoundCheck },
+                    { title: "Student Management", href: coordinatorProgramHref("/coordinator/student-management", activeCoordinatorProgram), icon: UserRoundCheck },
                     { title: "Completed Projects", href: "/coordinator/completed-projects", icon: FolderCheck },
                     announcementsItem,
                   ]} />

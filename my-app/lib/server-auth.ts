@@ -4,7 +4,7 @@ import { cookies } from "next/headers"
 
 import { AUTH_USER_COOKIE, readUserCookieValue } from "@backend/auth/session"
 import { isActiveSession } from "@/lib/server-active-session"
-import { getStudentAccessState } from "@/lib/server-student-profile"
+import { hasAuthorizedStudentAccess } from "@/lib/server-authorized-students"
 
 export const readAuthenticatedUser = cache(async (allowUnverified = false) => {
   const cookieStore = await cookies()
@@ -12,10 +12,7 @@ export const readAuthenticatedUser = cache(async (allowUnverified = false) => {
   if (!user) return null
 
   if (!await isActiveSession(user.id, user.sessionId)) return null
-  if (user.role === "student" && !allowUnverified) {
-    const access = await getStudentAccessState(user.id)
-    if (access.status === "revoked" || (access.required && access.status !== "approved")) return null
-  }
+  if (user.role === "student" && !allowUnverified && !await hasAuthorizedStudentAccess(user)) return null
   if (user.role === "faculty" && !allowUnverified && (await getFacultyAccessState(user.id)).status !== "approved") return null
   return user
 })

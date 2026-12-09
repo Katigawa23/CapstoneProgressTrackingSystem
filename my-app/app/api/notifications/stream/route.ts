@@ -2,13 +2,15 @@ import { readAuthenticatedUser } from "@/lib/server-auth"
 import { isActiveSession } from "@/lib/server-active-session"
 import { getNotificationSnapshot } from "@/lib/server-notification-state"
 import { watchNotificationChanges } from "@/lib/server-notification-listener"
+import { hasAuthorizedStudentAccess } from "@/lib/server-authorized-students"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
 export async function GET(request: Request) {
-  const user = await readAuthenticatedUser()
+  const identity = await readAuthenticatedUser(true)
+  const user = identity?.role === "student" ? identity : await readAuthenticatedUser()
   if (!user) return new Response(null, { status: 204 })
 
   let stopped = false
@@ -47,6 +49,11 @@ export async function GET(request: Request) {
         try {
           if (!await isActiveSession(user!.id, user!.sessionId)) {
             if (!stopped) controller.enqueue(encoder.encode("event: signed-out\ndata: {}\n\n"))
+            stop()
+            return
+          }
+          if (user!.role === "student" && !await hasAuthorizedStudentAccess(user!)) {
+            if (!stopped) controller.enqueue(encoder.encode("event: student-access-restricted\ndata: {}\n\n"))
             stop()
             return
           }

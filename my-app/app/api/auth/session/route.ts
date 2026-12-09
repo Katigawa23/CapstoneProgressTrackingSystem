@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 
 import { isActiveSession } from "@/lib/server-active-session"
 import { AUTH_USER_COOKIE, readUserCookieValue } from "@backend/auth/session"
+import { hasAuthorizedStudentAccess } from "@/lib/server-authorized-students"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -15,6 +16,9 @@ export async function GET(request: NextRequest) {
   let active: boolean
   try {
     active = await isActiveSession(user.id, user.sessionId)
+    if (active && user.role === "student" && !await hasAuthorizedStudentAccess(user)) {
+      return NextResponse.json({ active: false, studentAccessRestricted: true }, { status: 403 })
+    }
   } catch (error) {
     console.error("Could not verify active login session:", error)
     return NextResponse.json({ active: false }, { status: 503 })

@@ -1,6 +1,7 @@
 "use client"
 
 import { fetchClientJson } from "@/lib/client-data-cache"
+import { studentOptionsChangedEvent } from "@/lib/coordinator-program-context"
 
 import * as React from "react"
 
@@ -26,6 +27,10 @@ export type ProjectMemberOption = {
   name: string
   role: string
   canCreateSprint: boolean
+  authorizedStudentId?: string
+  yearLevel?: string
+  accessLabel?: "Authorized" | "Active"
+  profilePhoto?: string | null
 }
 
 function normalizeMemberIdentity(value: string) {
@@ -86,6 +91,9 @@ export function useDashboardProjects({
   const [projectTypeOther, setProjectTypeOther] = React.useState("")
   const projectYearLevel = manualYearLevel
   const [memberSearch, setMemberSearch] = React.useState("")
+  const [studentProgram, setStudentProgram] = React.useState<{ id: string; label: string } | null>(null)
+  const [memberOptionsProgram, setMemberOptionsProgram] = React.useState("")
+  const [studentOptionsVersion, setStudentOptionsVersion] = React.useState(0)
   const [memberOptions, setMemberOptions] = React.useState<ProjectMemberOption[]>([])
   const [memberOptionsLoading, setMemberOptionsLoading] = React.useState(false)
   const [memberOptionsError, setMemberOptionsError] = React.useState(false)
@@ -162,7 +170,28 @@ export function useDashboardProjects({
   }, [createProjectOpen, initialCreateProgram])
 
   React.useEffect(() => {
-    if (!createProjectOpen || !projectProgram) {
+    if (!createProjectOpen || !projectProgram) return
+    let active = true
+    void fetchClientJson<{ options?: { id: string; category: string; label: string }[] }>("/api/project-configuration", 10_000)
+      .then(({ options }) => {
+        if (active) setStudentProgram(options?.find(({ category, label }) => category === "program" && label === projectProgram) ?? null)
+      })
+      .catch(() => { if (active) setMemberOptionsError(true) })
+    return () => { active = false }
+  }, [createProjectOpen, projectProgram])
+
+  const studentProgramId = studentProgram?.label === projectProgram ? studentProgram.id : undefined
+  React.useEffect(() => {
+    if (!createProjectOpen || !studentProgramId) return
+    const refresh = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === studentProgramId) setStudentOptionsVersion((value) => value + 1)
+    }
+    window.addEventListener(studentOptionsChangedEvent, refresh)
+    return () => window.removeEventListener(studentOptionsChangedEvent, refresh)
+  }, [createProjectOpen, studentProgramId])
+
+  React.useEffect(() => {
+    if (!createProjectOpen || !studentProgramId) {
       return
     }
 
@@ -175,13 +204,14 @@ export function useDashboardProjects({
         setMemberOptionsError(false)
 
         const data = await fetchClientJson<{ users?: ProjectMemberOption[] }>(
-          `/api/registered-users?role=student&program=${encodeURIComponent(projectProgram)}&q=${encodeURIComponent(memberSearch.trim())}`, 5000
+          `/api/authorized-students/options?programId=${encodeURIComponent(studentProgramId)}&q=${encodeURIComponent(memberSearch.trim())}`, 0
         )
         if (controller.signal.aborted || latestMemberRequestId.current !== requestId) {
           return
         }
 
         const currentUser = readClientAuthSession()?.user ?? null
+        setMemberOptionsProgram(studentProgramId)
         setMemberOptions(
           Array.isArray(data.users)
             ? data.users.filter(
@@ -211,7 +241,7 @@ export function useDashboardProjects({
       controller.abort()
       window.clearTimeout(timeoutId)
     }
-  }, [createProjectOpen, memberSearch, projectProgram])
+  }, [createProjectOpen, memberSearch, studentProgramId, studentOptionsVersion])
 
   React.useEffect(() => {
     if (!createProjectOpen) return
@@ -286,7 +316,8 @@ export function useDashboardProjects({
     }
 
     setSelectedMembers((currentMembers) => {
-      if (currentMembers.some((currentMember) => currentMember.id === member.id)) {
+      if (currentMembers.some((currentMember) => currentMember.authorizedStudentId && member.authorizedStudentId
+        ? currentMember.authorizedStudentId === member.authorizedStudentId : currentMember.id === member.id)) {
         return currentMembers
       }
 
@@ -396,6 +427,7 @@ export function useDashboardProjects({
         memberAccess,
         transferMemberUserIds: [...transferMemberUserIds],
         program,
+        programId: studentProgramId,
         yearLevel,
         syTerm,
         projectType: resolvedProjectType,

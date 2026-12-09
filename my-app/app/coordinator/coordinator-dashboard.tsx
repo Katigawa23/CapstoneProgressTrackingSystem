@@ -2,7 +2,8 @@
 
 import { useCallback, useContext, useEffect, useState } from "react"
 import { OpenProjectCreationContext } from "@/app/(dashboard)/dashboard/layout-client"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
+import { coordinatorProgramParam, rememberCoordinatorProgram } from "@/lib/coordinator-program-context"
 import { Archive, Check, ChevronDown, ChevronUp, FolderCheck, Layers, MoreHorizontal, Pause, Play, Plus, Search, X } from "lucide-react"
 
 import {
@@ -13,7 +14,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { AcademicProgramTabs } from "@/components/academic-program-tabs"
 import { Card, CardHeader, CardTitle } from "@/components/ui/card"
 import { capstonePhaseLabels, isCapstoneProject, type CapstoneAction, type CapstonePhase } from "@/lib/capstone-calendar"
 import { finalProjectType } from "@/lib/final-materials"
@@ -31,11 +33,14 @@ const actionLabels: Record<CapstoneAction, string> = {
   "start-capstone-2": "Start Capstone 2",
 }
 
-export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: string[] }) {
+export function CoordinatorDashboard({ assignedPrograms, userId }: {
+  assignedPrograms: { id: string; label: string }[]
+  userId: string
+}) {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const openProjectCreation = useContext(OpenProjectCreationContext)
   const [groups, setGroups] = useState<DashboardProject[]>([])
-  const [programTab, setProgramTab] = useState("")
   const [showAllGroups, setShowAllGroups] = useState(false)
   const [searchValue, setSearchValue] = useState("")
   const [pendingArchive, setPendingArchive] = useState<DashboardProject | null>(null)
@@ -177,7 +182,12 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
 
   const normalizedSearch = searchValue.trim().toLowerCase()
   const showProgramTabs = assignedPrograms.length > 1
-  const activeProgram = assignedPrograms.includes(programTab) ? programTab : assignedPrograms[0] ?? ""
+  const activeProgramId = searchParams.get(coordinatorProgramParam)
+  const activeProgram = assignedPrograms.find(({ id }) => id === activeProgramId)?.label ?? ""
+  useEffect(() => {
+    if (!activeProgram || !activeProgramId) return
+    rememberCoordinatorProgram(userId, activeProgramId)
+  }, [activeProgram, activeProgramId, userId])
   const programGroups = showProgramTabs
     ? groups.filter((group) => group.program.trim().toLowerCase() === activeProgram.trim().toLowerCase())
     : groups
@@ -271,13 +281,19 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
     return `${prefix}-${year}${String(index + 1).padStart(3, "0")}`
   }
 
+  function selectProgram(program: string) {
+    const programId = assignedPrograms.find(({ label }) => label === program)?.id
+    if (!programId || programId === activeProgramId) return
+    const url = new URL(window.location.href)
+    url.searchParams.set(coordinatorProgramParam, programId)
+    window.history.replaceState(null, "", url)
+    setSelected([])
+    setShowAllGroups(false)
+    setPhaseFilter("all")
+  }
+
   return (
-    <Tabs value={activeProgram} className="min-h-full gap-0" onValueChange={(program) => {
-      setProgramTab(program)
-      setSelected([])
-      setShowAllGroups(false)
-      setPhaseFilter("all")
-    }}>
+    <Tabs value={activeProgram} className="min-h-full min-w-0 gap-0" onValueChange={selectProgram}>
       <div>
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -311,15 +327,7 @@ export function CoordinatorDashboard({ assignedPrograms }: { assignedPrograms: s
             </div>
           </div>
         </div>
-        {showProgramTabs ? (
-          <div className="mt-3 overflow-x-auto pb-1.5">
-            <TabsList variant="line" aria-label="Assigned programs">
-              {assignedPrograms.map((program) => (
-                <TabsTrigger key={program} value={program}>{program}</TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-        ) : null}
+        {showProgramTabs && <AcademicProgramTabs programs={assignedPrograms.map(({ label }) => label)} selected={activeProgram} onSelect={selectProgram} />}
         {(hasCapstoneGroups || selectableGroups.length > 0) ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {hasCapstoneGroups && <label className="flex flex-wrap items-center gap-2 text-sm">

@@ -12,14 +12,15 @@ vm.runInNewContext(ts.transpileModule(source, {
 }).outputText, sandbox)
 const { readSurveyDefinition, nextSurveySection, validateSurveyResponse, surveyCsv } = sandbox.exports
 
-test('survey sign-in uses a signed, survey-scoped session without registering an account', async () => {
-  const load = (path, imports) => {
+function load(path, imports) {
     const context = { exports: {}, URL, Buffer, process: { env: { AUTH_SECRET: 'survey-test-secret' } }, require: (name) => imports[name] }
     vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL(path, import.meta.url), 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText, context)
     return context.exports
-  }
+}
+
+test('survey sign-in uses a signed, survey-scoped session without registering an account', async () => {
   const session = load('../../backend/auth/session.ts', { crypto })
   const token = '10000000-0000-4000-8000-000000000001'
   const otherToken = '10000000-0000-4000-8000-000000000002'
@@ -56,6 +57,92 @@ test('survey sign-in uses a signed, survey-scoped session without registering an
   assert.equal(session.readSurveyRespondentCookie(value, token).id, user.id)
   assert.equal(session.readSurveyRespondentCookie(value, otherToken), null)
   assert.equal(session.readSurveyRespondentCookie(value.split('.')[0], token), null)
+})
+
+test('Microsoft student sign-in requires an authorized email before creating a session', async () => {
+  const session = load('../../backend/auth/session.ts', { crypto })
+  const calls = []
+  let permitted = false
+  let activated = true
+  const user = { id: 'microsoft-student', email: 'student@alabang.sti.edu.ph', name: 'Student', role: 'student' }
+  const { GET } = load('../app/api/auth/microsoft/callback/route.ts', {
+    'next/server': { NextResponse: { redirect: (url) => ({ url, cookies: new Map() }) } },
+    '@backend/auth/microsoft': { redeemMicrosoftCode: async () => ({ user }), getMicrosoftTenantId: () => 'tenant' },
+    '@backend/auth/session': session,
+    '@backend/repositories/users-repository': {
+      getStoredUserRole: async () => null,
+      saveMicrosoftAccountLogin: async () => { calls.push('save') },
+    },
+    '@/lib/server-active-session': { createActiveSession: async () => { calls.push('session'); return 'session-id' } },
+    '@/lib/server-survey-respondent': { getSurveySignInToken: () => null },
+    '@/lib/task-survey': {},
+    '@/lib/server-authorized-students': {
+      hasAuthorizedStudentAccess: async (candidate, allowUnlinked) => {
+        assert.equal(candidate.email, user.email)
+        assert.equal(allowUnlinked, true)
+        return permitted
+      },
+      activateAuthorizedStudent: async () => { calls.push('activate'); return activated },
+    },
+  })
+  const signIn = () => GET({
+    url: 'https://example.test/api/auth/microsoft/callback?code=code&state=state',
+    cookies: { get: (key) => key === session.AUTH_STATE_COOKIE ? { value: session.createStateCookieValue('state') } : undefined },
+  })
+  const denied = await signIn()
+  assert.equal(denied.url.pathname, '/student-access-restricted')
+  assert.equal(denied.cookies.get(session.AUTH_USER_COOKIE), '')
+  const proof = denied.cookies.get(session.STUDENT_ACCESS_COOKIE)
+  assert.equal(session.readStudentAccessCookie(proof).email, user.email)
+  assert.equal(session.readUserCookieValue(proof), null)
+  assert.deepEqual(calls, [])
+  permitted = true
+  const allowed = await signIn()
+  assert.equal(allowed.url.pathname, '/dashboard')
+  assert.equal(session.readUserCookieValue(allowed.cookies.get(session.AUTH_USER_COOKIE)).id, user.id)
+  assert.deepEqual(calls, ['save', 'activate', 'session'])
+  calls.length = 0
+  activated = false
+  assert.equal((await signIn()).url.pathname, '/student-access-restricted')
+  assert.deepEqual(calls, ['save', 'activate'])
+})
+
+test('student access recheck uses the signed Microsoft identity and only grants authorized access', async () => {
+  const session = load('../../backend/auth/session.ts', { crypto })
+  const identity = { id: 'student-id', name: 'Student', email: 'student@alabang.sti.edu.ph', tenantId: 'tenant' }
+  const proof = session.createStudentAccessCookie(identity)
+  let cookie = proof.split('.')[0]
+  let status = 'disabled'
+  const calls = []
+  const { POST } = load('../app/api/auth/student-access/route.ts', {
+    'next/headers': { cookies: async () => ({ get: () => ({ value: cookie }) }) },
+    'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200, cookies: new Map() }) } },
+    '@backend/auth/session': session,
+    '@backend/repositories/users-repository': {
+      saveMicrosoftAccountLogin: async () => { calls.push('save') },
+      getStoredUserRole: async () => 'student',
+    },
+    '@/lib/server-auth': { readAuthenticatedUser: async () => null },
+    '@/lib/server-active-session': { createActiveSession: async () => { calls.push('session'); return 'session-id' } },
+    '@/lib/server-authorized-students': {
+      getAuthorizedStudentAccess: async (student) => {
+        assert.equal(student.email, identity.email)
+        return status
+      },
+      activateAuthorizedStudent: async () => { calls.push('activate'); return true },
+    },
+  })
+  assert.equal((await POST()).status, 401)
+  cookie = proof
+  assert.equal((await POST()).body.status, 'disabled')
+  status = 'unavailable'
+  assert.equal((await POST()).body.status, 'unavailable')
+  assert.deepEqual(calls, [])
+  status = 'authorized'
+  const allowed = await POST()
+  assert.equal(allowed.body.status, 'authorized')
+  assert.equal(session.readUserCookieValue(allowed.cookies.get(session.AUTH_USER_COOKIE)).id, identity.id)
+  assert.deepEqual(calls, ['save', 'activate', 'session'])
 })
 
 test('survey response targets must be whole numbers within the supported range', () => {

@@ -1,7 +1,6 @@
 import { isSuperAdminViewer } from "@backend/auth/access-control"
 import { getMicrosoftProfilePhotos } from "@backend/repositories/users-repository"
 import { ensureCoordinatorAssignmentSchema, listAssignedCoordinatorProgramLabels } from "@/lib/server-coordinator-assignments"
-import { ensureStudentProfileSchema } from "@/lib/server-student-profile"
 import { getDb } from "@/lib/server-db"
 import { ensureProjectsSchema } from "@/lib/server-project-repository"
 import { ensureNotificationSchema } from "@/lib/server-notification-repository"
@@ -20,7 +19,7 @@ let schemaReady: Promise<unknown> | undefined
 
 function ensureSchema() {
   schemaReady ??= Promise.all([
-    ensureCoordinatorAssignmentSchema(), ensureStudentProfileSchema(), ensureProjectsSchema(),
+    ensureCoordinatorAssignmentSchema(), ensureProjectsSchema(),
   ]).then(() => getDb().query(`
     select pg_advisory_xact_lock(178429027);
     create table if not exists public.announcements (
@@ -109,8 +108,8 @@ function visibleTo(viewer: string) {
       or (a.group_id is null and (
         a.program is null
         or exists (
-          select 1 from student_profiles sp left join project_configuration_options o on o.id = sp.program_option_id
-          where sp.user_id = ${viewer}.user_id and lower(coalesce(o.label, sp.program)) = a.program
+          select 1 from public.authorized_students s join project_configuration_options o on o.id = s.program_option_id
+          where s.linked_user_id = ${viewer}.user_id and s.access_status = 'authorized' and lower(o.label) = a.program
         )
         or exists (
           select 1 from projects p join groups g on g.project_id = p.id

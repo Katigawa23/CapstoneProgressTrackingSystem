@@ -130,6 +130,12 @@ export function NotificationCenter({ children, enabled }: { children: ReactNode;
       setSnapshot(null)
       setToasts([])
     })
+    source.addEventListener("student-access-restricted", () => {
+      closeConnection()
+      setSnapshot(null)
+      setToasts([])
+      window.location.replace("/student-access-restricted")
+    })
     return closeConnection
   }, [enabled])
 

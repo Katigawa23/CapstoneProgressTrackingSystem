@@ -37,6 +37,7 @@ import {
   markClientSessionReplaced,
   markDashboardSessionBootstrapped,
   readClientAuthSession,
+  saveClientAuthSession,
   subscribeToAuthChange,
   type AuthSession,
 } from "@/lib/auth-client"
@@ -197,6 +198,11 @@ export function DashboardLayoutClient({
   const activeSessionIdentityRef = React.useRef<string | null>(null)
   const sessionInitializedRef = React.useRef(false)
   React.useEffect(() => {
+    const serverSession = initialAuthSession
+    if (!sessionInitializedRef.current && serverSession?.user.role === "student" &&
+      serverSession.sessionId && readClientAuthSession()?.sessionId !== serverSession.sessionId) {
+      saveClientAuthSession(serverSession.user, serverSession.tenantId, serverSession.sessionId)
+    }
     const syncSession = () => {
       if (isClientSessionReplaced()) {
         window.location.replace("/?sessionReplaced=1")
@@ -261,6 +267,7 @@ export function DashboardLayoutClient({
           markClientSessionReplaced()
           window.location.replace("/?sessionReplaced=1")
         }
+        if (response.status === 403) window.location.replace("/student-access-restricted")
       } catch {
         // A temporary network problem must not sign out a valid session.
       } finally {

@@ -4,7 +4,7 @@ import { readAuthenticatedUser } from "@/lib/server-auth"
 import { getDb } from "@/lib/server-db"
 import { listProjects } from "@/lib/server-project-repository"
 import { getUserScopedProjectCookieKey, PROJECT_COOKIE_KEY } from "@/lib/projects"
-import { getStudentAccessState } from "@/lib/server-student-profile"
+import { hasAuthorizedStudentAccess } from "@/lib/server-authorized-students"
 
 export const dynamic = "force-dynamic"
 
@@ -25,12 +25,7 @@ export async function GET(request: Request) {
     return response
   }
   if (user.role === "faculty" && (await getFacultyAccessState(user.id)).status !== "approved") return NextResponse.redirect(new URL("/faculty-verification", url.origin))
-  if (user.role === "student") {
-    const access = await getStudentAccessState(user.id)
-    if (access.required && access.status !== "approved") {
-      return NextResponse.redirect(new URL(access.profileComplete ? "/student-verification" : "/student-profile", url.origin))
-    }
-  }
+  if (user.role === "student" && !await hasAuthorizedStudentAccess(user)) return NextResponse.redirect(new URL("/student-access-restricted", url.origin))
   const result = await getDb().query<{ project_id: string | null; backlog_item_id: string | null; type: string; href: string }>(
     "select project_id, backlog_item_id, type, href from notifications where id = $1 and recipient_user_id = $2",
     [notificationId, user.id]

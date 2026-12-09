@@ -22,7 +22,7 @@ import { roleLabels, type UserRole } from "@/lib/rbac"
 import { getTrustedNowMs } from "@/lib/trusted-time"
 import { listWeeklyJournals } from "@/lib/server-weekly-journal-repository"
 import { getSelectedProjectData } from "../data"
-import { getStudentProfile } from "@/lib/server-student-profile"
+import { getAuthorizedStudentAcademicDetails } from "@/lib/server-authorized-students"
 
 export const dynamic = "force-dynamic"
 
@@ -62,7 +62,7 @@ export default async function ProfilePage({ searchParams }: {
     getSelectedProjectData(),
     getMicrosoftProfilePhoto(user.id),
   ])
-  const studentProfile = user.role === "student" ? await getStudentProfile(user.id) : null
+  const studentProfile = user.role === "student" ? await getAuthorizedStudentAcademicDetails(user.id) : null
   const isCoordinator = user.id === "tester-coordinator"
   const isAdviser = user.role === "faculty"
   const assignedTasks = items.filter((item) => item.assigneeId === user.id && !item.archived && !item.deleted)
