@@ -4,6 +4,8 @@ export function coordinatorProgramCookie(userId: string) {
   return "tracksphere_coordinator_program_" + encodeURIComponent(userId)
 }
 
+export const studentOptionsChangedEvent = "tracksphere:student-options-changed"
+
 export function coordinatorProgramHref(path: string, programId?: string | null) {
   return programId ? `${path}?${new URLSearchParams({ [coordinatorProgramParam]: programId })}` : path
 }

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { AuthorizedStudent } from "@/lib/server-authorized-students"
 
-import { coordinatorProgramHref, rememberCoordinatorProgram } from "@/lib/coordinator-program-context"
+import { coordinatorProgramHref, rememberCoordinatorProgram, studentOptionsChangedEvent } from "@/lib/coordinator-program-context"
 
 const endpoint = "/api/authorized-students"
 const control = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
@@ -72,6 +72,7 @@ export function StudentManagement({ userId, program, yearLevels, initialStudents
     setError("")
     try {
       await request(programEndpoint, "POST", { emails, yearLevel: form.get("yearLevel") })
+      window.dispatchEvent(new CustomEvent(studentOptionsChangedEvent, { detail: program.id }))
       setEditor(null)
       const response = await fetch(programEndpoint, { cache: "no-store" })
       if (!response.ok) throw new Error("Students were saved. Refresh the page to see the updated list.")
@@ -93,6 +94,7 @@ export function StudentManagement({ userId, program, yearLevels, initialStudents
     setDialogError("")
     try {
       await request(programEndpoint, "PATCH", { ids: [...ids], status })
+      window.dispatchEvent(new CustomEvent(studentOptionsChangedEvent, { detail: program.id }))
       setStudents((items) => status === "removed"
         ? items.filter((item) => !ids.has(item.id))
         : items.map((item) => ids.has(item.id) ? { ...item, accessStatus: status } : item))
