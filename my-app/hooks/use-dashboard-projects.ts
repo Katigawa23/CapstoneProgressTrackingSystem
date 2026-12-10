@@ -508,7 +508,7 @@ export function useDashboardProjects({
     handleMemberSelect,
     handleProjectTitleChange,
     memberSearch,
-    memberOptions,
+    memberOptions: memberOptionsProgram === studentProgramId ? memberOptions : [],
     memberOptionsError,
     memberOptionsLoading,
     projectProgram,
