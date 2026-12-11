@@ -1217,7 +1217,7 @@ export function DashboardBoard({
 
   const isDropDisabled = (target: TodoItem["status"]) => {
     if (!dragSource) return false
-    if (target === dragSource) return isStudent || dragSource === "revision"
+    if (target === dragSource) return isStudent || dragSource === "revision" || dragSource === "completed"
     return !canTransitionTaskStatus(dragSource, target, isStudent ? "student" : "faculty", projectTransitions)
   }
 
@@ -1239,7 +1239,7 @@ export function DashboardBoard({
       const draggedTodo = todos.find((todo) => todo.id === draggableId)
 
       if (!draggedTodo) return
-      if (isTaskCompletionLocked(draggedTodo, todos)) return
+      if (hasCompletedTaskParent(draggedTodo, todos)) return
       if (sourceColumnId !== destinationColumnId) {
         if (canTransitionTaskStatus(
           sourceColumnId,
@@ -1251,7 +1251,7 @@ export function DashboardBoard({
         }
         return
       }
-      if (isStudent || sourceColumnId === "revision") return
+      if (isStudent || sourceColumnId === "revision" || sourceColumnId === "completed") return
 
       const destinationTodos = getColumnTodos(destinationColumnId)
 
@@ -1539,7 +1539,7 @@ export function DashboardBoard({
                       <Separator className="mt-4 bg-slate-200 dark:bg-[var(--border)]" />
                       {(!isStudent || selectedTodo.status === "revision") && (<TaskSubtasksSection
                         checklist={selectedTodo.checklist}
-                        canChangeTaskState={canChangeTaskState && !isSavingTaskStatus && !selectedTaskLocked}
+                        canChangeTaskState={canChangeTaskState && !isSavingTaskStatus && !selectedParentCompleted}
                         subtasks={todos.filter((todo) => todo.parentId === selectedTodo.id)}
                         canCreateSubtasks={canCreateSubtasks && !isStudent && !selectedTaskLocked}
                         currentUserId={currentUserId}

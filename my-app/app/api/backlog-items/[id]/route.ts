@@ -60,7 +60,10 @@ export async function PATCH(
     if (!assigneeIds) return NextResponse.json({ error: "Select valid task assignees." }, { status: 400 })
 
     const completionLock = await getBacklogCompletionLock(id)
-    if (completionLock?.completed || completionLock?.ancestorCompleted) {
+    const reopening = completionLock?.completed && body.status === "revision" &&
+      canTransitionTaskStatus(completionLock.status, body.status, user.role) &&
+      Object.keys(body).every((key) => key === "status" || key === "checked" || key === "expectedStatus")
+    if (completionLock?.ancestorCompleted || (completionLock?.completed && !reopening)) {
       return NextResponse.json({ error: "Completed tasks are locked." }, { status: 409 })
     }
 
@@ -155,7 +158,7 @@ export async function PATCH(
         ? { dueDate: normalizeOptionalDate(body.dueDate) }
         : {}),
       ...(typeof body.status === "string" ? { status: body.status } : {}),
-      ...(typeof body.checked === "boolean" ? { checked: body.checked } : {}),
+      ...(reopening ? { checked: false } : typeof body.checked === "boolean" ? { checked: body.checked } : {}),
       ...(editsAssignment ? { assigneeIds } : {}),
       ...(typeof body.orderIndex === "number" && Number.isFinite(body.orderIndex)
         ? { orderIndex: body.orderIndex }

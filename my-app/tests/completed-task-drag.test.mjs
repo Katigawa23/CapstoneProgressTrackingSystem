@@ -23,7 +23,7 @@ function drag({ student = false, canChange = true, source = 'completed', target 
   const task = { id: 'task', status: source, parentId: parentCompleted ? 'parent' : null }
   const context = {
     canChangeTaskState: canChange, isStudent: student, isSavingTaskStatus: false, isDragDisabled: false,
-    todos: [task], isTaskCompletionLocked: () => source === 'completed' || parentCompleted,
+    todos: [task], hasCompletedTaskParent: () => parentCompleted,
     setDragSource: () => {},
     projectTransitions,
     canTransitionTaskStatus: transitions.exports.canTransitionTaskStatus,
@@ -39,10 +39,14 @@ function drag({ student = false, canChange = true, source = 'completed', target 
   return { statuses, moves, rejected }
 }
 
-test('completed tasks cannot leave or reorder in Completed', () => {
-  for (const target of ['todo', 'inprogress', 'revision', 'completed']) {
+test('advisers can return completed tasks to Revision without reordering Completed', () => {
+  for (const target of ['todo', 'inprogress', 'completed']) {
     assert.deepEqual(drag({ target }), { statuses: [], moves: [], rejected: [] })
   }
+  assert.deepEqual(drag().statuses, [['task', 'revision']])
+  assert.deepEqual(drag({ projectTransitions: [] }).statuses, [['task', 'revision']])
+  assert.deepEqual(drag({ parentCompleted: true }).statuses, [])
+  assert.deepEqual(drag({ canChange: false }).statuses, [])
 })
 
 test('adviser can advance In Progress to Revision or Completed', () => {

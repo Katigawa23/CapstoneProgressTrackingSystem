@@ -50,9 +50,9 @@ export function readProjectTaskTransitions(
     if (!value || typeof value !== "object") return null
     const { from, to, role } = value as Partial<TaskTransition>
     if (!from || !to || !states.has(from) || !states.has(to) ||
-        (role !== "student" && role !== "faculty") || from === to || from === "completed") return null
+        (role !== "student" && role !== "faculty") || from === to) return null
     if (isCustomTaskStatus(from) || isCustomTaskStatus(to)) {
-      if (role !== "faculty" || to === "inreview") return null
+      if (role !== "faculty" || from === "completed" || to === "inreview") return null
     } else if (!canTransitionTaskStatus(from, to, role)) return null
     if (transitions.some((entry) => entry.from === from && entry.to === to && entry.role === role)) return null
     transitions.push({ from, to, role })
@@ -81,12 +81,13 @@ export function canTransitionTaskStatus(
   role: "student" | "faculty" | "admin",
   projectTransitions?: readonly TaskTransition[]
 ) {
+  if (current === "completed") return role === "faculty" && next === "revision"
   if (projectTransitions) {
     return projectTransitions.some((transition) =>
       transition.from === current && transition.to === next && transition.role === role
     )
   }
-  if (current === next || current === "completed" || role === "admin") return false
+  if (current === next || role === "admin") return false
   if (role === "student") return current === "todo" && next === "inprogress"
 
   if (current === "revision") return next === "completed"
