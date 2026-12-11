@@ -167,13 +167,20 @@ test('task creation initializes a research count in the task insert only when a 
   vm.runInNewContext(ts.transpileModule(create.getText(ast), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, context)
-  const task = { projectId: 'thesis', parentId: null, title: 'Interview participants', status: 'todo' }
+  const task = {
+    projectId: 'thesis', parentId: null, title: 'Interview participants', status: 'todo',
+    assigneeId: 'student', assigneeIds: ['student', 'teammate'],
+  }
   assert.equal((await context.exports.createBacklogItem(task, 'student')).surveyEnabled, false)
   assert.equal((await context.exports.createBacklogItem({ ...task, researchTarget: 50 }, 'student')).surveyEnabled, true)
   assert.equal(schemaChecks, 1)
   assert.doesNotMatch(inserts[0].sql, /insert into task_research_progress/)
-  assert.match(inserts[1].sql, /insert into task_research_progress[\s\S]*select id, \$14, 0, \$4 from created/)
-  assert.equal(inserts[1].parameters[13], 50)
+  for (const { sql, parameters } of inserts) {
+    assert.match(sql, /\$11,\s*\$14::text\[\],\s*\$12/)
+    assert.deepEqual(parameters[13], task.assigneeIds)
+  }
+  assert.match(inserts[1].sql, /insert into task_research_progress[\s\S]*select id, \$15, 0, \$4 from created/)
+  assert.equal(inserts[1].parameters[14], 50)
 })
 
 test('research progress is grouped by week without counting ongoing work as a completed task', async () => {
