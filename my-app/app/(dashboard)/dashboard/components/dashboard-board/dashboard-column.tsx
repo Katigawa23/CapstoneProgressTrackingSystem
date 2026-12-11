@@ -2,6 +2,7 @@ import { Draggable, Droppable } from "@hello-pangea/dnd"
 import { isSuperAdminViewer } from "@backend/auth/access-control"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { hasCompletedTaskParent } from "@/lib/task-completion"
 
 import { columns } from "../../constants"
 import type { TodoItem } from "../../types"
@@ -91,12 +92,12 @@ export function DashboardColumn({
                     key={todo.id}
                     draggableId={todo.id}
                     index={index}
-                    isDragDisabled={!canChangeTaskState || isDragDisabled || todo.status === "completed"}
+                    isDragDisabled={!canChangeTaskState || isDragDisabled || hasCompletedTaskParent(todo, allTodos)}
                   >
                     {(draggableProvided, dragSnapshot) => (
                       <DashboardTaskCard
                         todo={todo}
-                        canChangeTaskState={canChangeTaskState && todo.status !== "completed"}
+                        canChangeTaskState={canChangeTaskState && !hasCompletedTaskParent(todo, allTodos)}
                         canAccessComments={Boolean(normalizedCurrentUserId) && !isSuperAdminViewer(currentUserId)}
                         parentTaskTitle={
                           todo.parentId
