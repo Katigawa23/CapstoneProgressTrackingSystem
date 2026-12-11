@@ -1,3 +1,4 @@
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import {
   Draggable,
   Droppable,
@@ -25,7 +26,7 @@ type BacklogBoardProps = {
   statusCounts: Array<StatusOption & { count: number }>
   onToggleCheckbox: (id: string, checked: boolean) => void
   onUpdateStatus: (id: string, nextStatus: string) => void
-  onUpdateAssignee: (id: string, assigneeId: string | null) => void
+  onUpdateAssignee: (id: string, assigneeId: string[]) => void
   onOpenItem?: (item: WorkItem) => void
   onEditItem: (item: WorkItem) => void
   onOpenCreate?: () => void
@@ -229,7 +230,7 @@ export function BacklogBoard({
           )}
 
           <AssigneeCombobox
-            value={item.assigneeId}
+            value={taskAssigneeIds(item)}
             disabled={!canEditAssignee || isTaskCompletionLocked(item, items)}
             onChange={(assigneeId) =>
               onUpdateAssignee(item.id, assigneeId)

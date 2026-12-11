@@ -1,3 +1,4 @@
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import Link from "next/link"
 import { useRef, useState } from "react"
 import {
@@ -72,7 +73,7 @@ export function CoordinatorRoadmapOverview({ project, items, boardPath }: {
     .slice(0, 4)
   const members = project.members.map((name, index) => {
     const userId = project.memberUserIds[index]
-    const assigned = userId ? rootItems.filter((item) => item.assigneeId === userId) : []
+    const assigned = userId ? rootItems.filter((item) => taskAssigneeIds(item).includes(userId)) : []
     const completed = assigned.filter((item) => item.status === "completed").length
     return {
       name,

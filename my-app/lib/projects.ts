@@ -49,11 +49,6 @@ export const PROJECT_YEAR_LEVEL_OPTIONS = [
   "4th Year",
 ] as const
 
-export const PROJECT_SY_TERM_OPTIONS = [
-  "1st term",
-  "2nd term",
-] as const
-
 export const PROJECT_TYPE_OPTIONS = [
   "Capstone",
   "Thesis",
@@ -87,6 +82,7 @@ export type DashboardProject = {
   program: string
   yearLevel: string
   syTerm: string
+  syTermId?: string
   projectType: string
   groupTypeLabel?: string
   researchApproach?: ResearchApproach
@@ -134,7 +130,7 @@ export type CreateDashboardProjectInput = {
   transferMemberUserIds?: string[]
   program: string
   yearLevel: string
-  syTerm: string
+  syTermId: string
   projectType: string
 }
 
@@ -298,6 +294,7 @@ function normalizeStoredProject(project: unknown): DashboardProject | null {
     memberUserIds: isStringArray(candidate.memberUserIds) ? candidate.memberUserIds : [],
     program: typeof candidate.program === "string" ? candidate.program : "",
     yearLevel: typeof candidate.yearLevel === "string" ? candidate.yearLevel : "",
+    syTermId: typeof candidate.syTermId === "string" ? candidate.syTermId : undefined,
     syTerm: typeof candidate.syTerm === "string" ? candidate.syTerm : "",
     projectType: typeof candidate.projectType === "string" ? candidate.projectType : "",
     groupTypeLabel: typeof candidate.groupTypeLabel === "string" ? candidate.groupTypeLabel : undefined,
@@ -658,7 +655,7 @@ export function createDashboardProject({
   transferMemberUserIds,
   program,
   yearLevel,
-  syTerm,
+  syTermId,
   projectType,
   researchApproach,
 }: CreateDashboardProjectInput): Promise<DashboardProject> {
@@ -679,7 +676,7 @@ export function createDashboardProject({
       program: program.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
       programId,
       yearLevel: yearLevel.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
-      syTerm: syTerm.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
+      syTermId,
       projectType: projectType.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
       researchApproach,
     }),

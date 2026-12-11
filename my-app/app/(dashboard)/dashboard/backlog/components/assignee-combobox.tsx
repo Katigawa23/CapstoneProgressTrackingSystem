@@ -1,35 +1,19 @@
 "use client"
 
 import * as React from "react"
-import { Check, User } from "lucide-react"
-
-import { cn } from "@/lib/utils"
+import { UserRound, X } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import {
-  Command,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-
+import { Input } from "@/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { cn } from "@/lib/utils"
 import { assigneeOptions, getAssigneeOption } from "../types"
 
-type AssigneeComboboxProps = {
-  value?: string | null
-  onChange: (value: string | null) => void
+type Props = {
+  value?: string[]
+  onChange: (value: string[]) => void
   disabled?: boolean
+  showNames?: boolean
   className?: string
   contentClassName?: string
   avatarClassName?: string
@@ -38,164 +22,70 @@ type AssigneeComboboxProps = {
 }
 
 export function AssigneeCombobox({
-  value,
-  onChange,
-  disabled = false,
-  className,
-  contentClassName,
-  avatarClassName,
-  fallbackClassName,
-  unassignedIconClassName,
-}: AssigneeComboboxProps) {
+  value = [], onChange, disabled, showNames, className, contentClassName,
+  avatarClassName, fallbackClassName, unassignedIconClassName,
+}: Props) {
   const [open, setOpen] = React.useState(false)
-  const selectedAssignee = getAssigneeOption(value)
-  const handleTriggerClick = React.useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      if (disabled) {
-        event.preventDefault()
-      }
-
-      event.stopPropagation()
-    },
-    [disabled]
-  )
+  const [query, setQuery] = React.useState("")
+  const [draft, setDraft] = React.useState<string[]>([])
+  const options = [...new Map(assigneeOptions.map((option) => [option.id, option])).values()]
+  const selected = value.map((id) => getAssigneeOption(id) ?? { id, name: id, initials: "?" })
+  const names = selected.map(({ name }) => name).join(", ") || "Unassigned"
+  const visible = options.filter(({ name, email }) => [name, email].some((text) => text?.toLowerCase().includes(query.trim().toLowerCase())))
+  const allSelected = options.length > 0 && options.every(({ id }) => draft.includes(id))
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (disabled) {
-          return
-        }
-
-        setOpen(nextOpen)
-      }}
-    >
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-disabled={disabled}
-                aria-label={`Assignee: ${selectedAssignee?.name ?? "Unassigned"}`}
-                className={cn(
-                  "h-7 w-7 rounded-full border border-slate-200 bg-white p-0 text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 aria-disabled:cursor-not-allowed aria-disabled:opacity-60",
-                  className
-                )}
-                onClick={handleTriggerClick}
-              >
-                {selectedAssignee?.initials ? (
-                  <Avatar userId={selectedAssignee.id} className={cn("h-7 w-7", avatarClassName)}>
-                    <AvatarFallback
-                      className={cn(
-                        "text-[10px]",
-                        fallbackClassName
-                      )}
-                    >
-                      {selectedAssignee.initials}
-                    </AvatarFallback>
-                  </Avatar>
-                ) : (
-                  <User
-                    className={cn("h-3.5 w-3.5 text-slate-500", unassignedIconClassName)}
-                  />
-                )}
-              </Button>
-            </PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent sideOffset={6} className="z-[100] max-w-[min(18rem,90vw)] break-words">
-            {selectedAssignee?.name ?? (value ? "Unknown assignee" : "Unassigned")}
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-
-      <PopoverContent
-        align="end"
-        sideOffset={8}
-        className={cn(
-          "w-[210px] rounded-lg border border-slate-200 bg-white p-1 shadow-[0_12px_24px_rgba(15,23,42,0.1)]",
-          contentClassName
-        )}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <Command className="rounded-lg bg-transparent">
-          <CommandList>
-            <CommandGroup className="p-0">
-              <CommandItem
-                value="unassigned"
-                onSelect={() => {
-                  if (disabled) {
-                    return
-                  }
-
-                  onChange(null)
-                  setOpen(false)
-                }}
-                className={cn(
-                  "flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-slate-900 data-[selected=true]:bg-slate-100 data-[selected=true]:text-slate-950 dark:text-slate-100 dark:data-[selected=true]:bg-[var(--border)] dark:data-[selected=true]:text-white",
-                  !value && "bg-slate-100 dark:bg-[var(--border)]"
-                )}
-              >
-                <div className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white dark:border-[#4b5563] dark:bg-[#252a31]">
-                  <User className="h-3 w-3 text-slate-500 dark:text-slate-200" />
-                </div>
-
-                <div className="flex-1 text-[13px] font-medium dark:text-white">Unassigned</div>
-
-                <Check
-                  className={cn(
-                    "h-4 w-4 text-slate-600 dark:text-slate-100",
-                    !value ? "opacity-100" : "opacity-0"
-                  )}
-                />
-              </CommandItem>
-
-              {assigneeOptions.map((option) => (
-                <CommandItem
-                  key={option.id}
-                  value={option.name}
-                  onSelect={() => {
-                    if (disabled) {
-                      return
-                    }
-
-                    onChange(option.id)
-                    setOpen(false)
-                  }}
-                  className={cn(
-                    "mt-1 flex min-h-9 items-start gap-2 rounded-md px-2 py-1.5 text-slate-900 data-[selected=true]:bg-slate-100 data-[selected=true]:text-slate-950 dark:text-slate-100 dark:data-[selected=true]:bg-[var(--border)] dark:data-[selected=true]:text-white",
-                    value === option.id && "bg-slate-100 dark:bg-[var(--border)]"
-                  )}
-                >
-                  <Avatar name={option.name} userId={option.id} className="mt-0.5 h-7 w-7">
-                    <AvatarFallback className="text-[9px]">
-                      {option.initials ?? "A"}
-                    </AvatarFallback>
-                  </Avatar>
-
-                  <div className="flex-1 leading-tight">
-                    <div className="text-[12px] leading-4 font-medium dark:text-white">{option.name}</div>
-                    {option.email ? (
-                      <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-200">
-                        {option.email}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <Check
-                    className={cn(
-                      "mt-1 h-4 w-4 text-slate-600 dark:text-slate-100",
-                      value === option.id ? "opacity-100" : "opacity-0"
-                    )}
-                  />
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
+    <Popover open={open} onOpenChange={(next) => {
+      if (next) { setDraft(value); setQuery("") }
+      setOpen(next)
+    }}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="sm" aria-label={`Assignees: ${names}`} title={names}
+          className={cn("h-8 min-w-8 rounded-md px-1.5", showNames && "w-full justify-start", className)}
+          onClick={(event) => event.stopPropagation()}>
+          {selected.length ? <span className="flex -space-x-1.5">
+            {selected.slice(0, 3).map(({ id, name, initials }) => (
+              <Avatar key={id} name={name} userId={id} className={cn("size-6 border-2 border-background", avatarClassName)}>
+                <AvatarFallback className={cn("text-[9px]", fallbackClassName)}>{initials || name.slice(0, 2)}</AvatarFallback>
+              </Avatar>
+            ))}
+            {selected.length > 3 && <span className="grid size-6 place-items-center rounded-full border-2 border-background bg-muted text-[9px]">+{selected.length - 3}</span>}
+          </span> : <UserRound className={cn("size-4 text-muted-foreground", unassignedIconClassName)} aria-hidden="true" />}
+          {showNames && <span className="truncate">{names}</span>}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className={cn("z-[100] w-64 max-w-[85vw] space-y-2 p-2", contentClassName)}
+        onClick={(event) => event.stopPropagation()}>
+        {disabled ? <p className="break-words px-2 py-1 text-sm">{names}</p> : <>
+          <Input aria-label="Search project members" placeholder="Search members" value={query} onChange={(event) => setQuery(event.target.value)} />
+          {draft.length > 0 && <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+            {draft.map((id) => {
+              const name = getAssigneeOption(id)?.name ?? id
+              return <button key={id} type="button" aria-label={`Remove ${name}`}
+                className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs"
+                onClick={() => setDraft((current) => current.filter((member) => member !== id))}>
+                <span className="truncate">{name}</span><X className="size-3 shrink-0" aria-hidden="true" />
+              </button>
+            })}
+          </div>}
+          <label className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted">
+            <input type="checkbox" checked={allSelected} disabled={!options.length}
+              onChange={() => setDraft((current) => allSelected
+                ? current.filter((id) => !options.some((option) => option.id === id))
+                : [...new Set([...current, ...options.map(({ id }) => id)])])} />
+            Select All Members
+          </label>
+          <div className="max-h-48 overflow-y-auto">
+            {visible.map(({ id, name, initials }) => <label key={id} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted">
+              <input type="checkbox" checked={draft.includes(id)}
+                onChange={() => setDraft((current) => current.includes(id) ? current.filter((member) => member !== id) : [...current, id])} />
+              <Avatar name={name} userId={id} className="size-6"><AvatarFallback className="text-[9px]">{initials}</AvatarFallback></Avatar>
+              <span className="truncate">{name}</span>
+            </label>)}
+            {!visible.length && <p className="p-2 text-xs text-muted-foreground">No members found.</p>}
+          </div>
+          <Button type="button" size="sm" className="w-full" onClick={() => { onChange(draft); setOpen(false) }}>Apply</Button>
+        </>}
       </PopoverContent>
     </Popover>
   )

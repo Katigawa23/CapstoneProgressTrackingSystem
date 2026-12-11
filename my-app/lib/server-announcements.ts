@@ -6,6 +6,7 @@ import { ensureProjectsSchema } from "@/lib/server-project-repository"
 import { ensureNotificationSchema } from "@/lib/server-notification-repository"
 import { listProjectConfigurationOptions } from "@/lib/server-project-configuration"
 import { announcementAudienceRoles, type Announcement } from "@/lib/announcements"
+import { announcementViewer as viewerQuery, announcementViewers as notificationViewers, announcementVisible, notificationAnnouncementMatch } from "@/lib/announcement-access-sql"
 
 type Actor = { id: string; name: string; role: string; tenantId: string }
 type Publisher = "Super Admin" | "Coordinator"
@@ -83,6 +84,8 @@ function ensureSchema() {
   return schemaReady
 }
 
+export const ensureAnnouncementAccessSchema = ensureSchema
+
 export async function getAnnouncementPublisher(actor: Actor): Promise<Publisher | null> {
   if (actor.role === "admin" && isSuperAdminViewer(actor.id)) return "Super Admin"
   if (actor.role === "faculty") {
@@ -92,49 +95,6 @@ export async function getAnnouncementPublisher(actor: Actor): Promise<Publisher 
   if (actor.role === "admin") return "Super Admin"
   return null
 }
-
-// All feed, attachment, read-state and notification queries use the same audience rules.
-function visibleTo(viewer: string) {
-  return `(
-    not a.draft and a.published_at <= now()
-    and (cardinality(a.audience_roles) = 0 or ${viewer}.audience_role = any(a.audience_roles))
-    and (
-      (a.group_id is not null and exists (
-        select 1 from projects p left join groups g on g.project_id = p.id
-        where p.id = a.group_id and not p.is_archived
-          and (${viewer}.user_id = any(p.member_user_ids) or ${viewer}.user_id = any(g.member_user_ids)
-            or ${viewer}.user_id = g.adviser_user_id or ${viewer}.user_id = p.owner_user_id)
-      ))
-      or (a.group_id is null and (
-        a.program is null
-        or exists (
-          select 1 from public.authorized_students s join project_configuration_options o on o.id = s.program_option_id
-          where s.linked_user_id = ${viewer}.user_id and s.access_status = 'authorized' and lower(o.label) = a.program
-        )
-        or exists (
-          select 1 from projects p join groups g on g.project_id = p.id
-          where lower(p.program) = a.program and not p.is_archived and g.adviser_user_id = ${viewer}.user_id
-        )
-        or exists (
-          select 1 from program_coordinator_assignments ca join project_configuration_options o on o.id = ca.program_option_id
-          where ca.faculty_user_id = ${viewer}.user_id and lower(o.label) = a.program
-        )
-      ))
-    )
-  )`
-}
-
-const notificationViewers = `
-  select u.microsoft_user_id as user_id, u.tenant_id, case
-    when u.role = 'admin' then 'admin'
-    when u.role = 'student' then 'student'
-    when u.microsoft_user_id = 'tester-coordinator' or exists (
-      select 1 from program_coordinator_assignments ca where ca.faculty_user_id = u.microsoft_user_id
-    ) then 'coordinator'
-    else 'adviser'
-  end as audience_role
-  from users u`
-const viewerQuery = `(${notificationViewers} where u.microsoft_user_id = $1) v`
 
 export async function listAnnouncements(actor: Actor, publisher: Publisher | null) {
   await ensureSchema()
@@ -151,7 +111,7 @@ export async function listAnnouncements(actor: Actor, publisher: Publisher | nul
         from public.announcement_attachments f where f.announcement_id = a.id), '[]'::json) as attachments
     from public.announcements a join ${viewerQuery} on a.tenant_id = v.tenant_id
     left join public.announcement_reads r on r.announcement_id = a.id and r.user_id = v.user_id
-    where ${visibleTo("v")} or (a.author_id = v.user_id and $2)
+    where ${announcementVisible} or (a.author_id = v.user_id and $2)
     order by a.pinned desc, a.published_at desc, a.id desc
   `, [actor.id, Boolean(publisher)])
   const photos = await getMicrosoftProfilePhotos([...new Set(rows.map(({ authorId }) => authorId))])
@@ -248,7 +208,7 @@ export async function setAnnouncementRead(actor: Actor, id: string, read: boolea
   await ensureSchema()
   const eligible = `select a.id, v.user_id from public.announcements a
     join ${viewerQuery} on a.tenant_id=v.tenant_id
-    where a.id=$2 and a.author_id<>v.user_id and ${visibleTo("v")}`
+    where a.id=$2 and a.author_id<>v.user_id and ${announcementVisible}`
   const { rowCount } = await getDb().query(
     `with allowed as (${eligible}), saved as (
       ${read ? `insert into public.announcement_reads select * from allowed on conflict do nothing`
@@ -271,7 +231,7 @@ export async function getAnnouncementNotificationState(userId: string) {
       md5(coalesce(string_agg(a.id || ':' || coalesce(a.updated_at, a.published_at) || ':' || a.pinned, ',' order by a.id), '')) as "announcementVersion"
     from public.announcements a join ${viewerQuery} on a.tenant_id=v.tenant_id
     left join public.announcement_reads r on r.announcement_id=a.id and r.user_id=v.user_id
-    where ${visibleTo("v")}
+    where ${announcementVisible}
   `, [userId])
   return rows[0]
 }
@@ -283,7 +243,7 @@ export async function getAnnouncementAttachment(actor: Actor, id: string) {
     select f.name, f.media_type as type, f.bytes
     from public.announcement_attachments f join public.announcements a on a.id=f.announcement_id
     join ${viewerQuery} on a.tenant_id=v.tenant_id
-    where f.id=$2 and (${visibleTo("v")} or (a.author_id=v.user_id and $3::boolean))
+    where f.id=$2 and (${announcementVisible} or (a.author_id=v.user_id and $3::boolean))
   `, [actor.id, id, Boolean(publisher)])
   return rows[0] ?? null
 }
@@ -298,13 +258,42 @@ function notificationInsert(viewers: string, scope = "") {
     from public.announcements a join ${viewers} on a.tenant_id=v.tenant_id
     left join public.users sender on sender.microsoft_user_id=a.author_id
     left join public.announcement_reads r on r.announcement_id=a.id and r.user_id=v.user_id
-    where a.notify and a.author_id<>v.user_id and ${visibleTo("v")} ${scope}
+    where a.notify and a.author_id<>v.user_id and ${announcementVisible} ${scope}
     on conflict (dedupe_key) do nothing
   `
 }
 
+let historicalCleanup: Promise<unknown> | undefined
+
+async function removeHistoricalAnnouncementNotifications() {
+  historicalCleanup ??= getDb().query(`
+    with migration as (
+      insert into public.application_migrations(key) values ('announcement_notification_history_cleanup_v1')
+      on conflict do nothing returning key
+    )
+    delete from public.notifications n using public.announcements a, (${notificationViewers}) v
+    where exists (select 1 from migration)
+      and n.type = 'announcement' and n.recipient_user_id = v.user_id
+      and ${notificationAnnouncementMatch}
+      and a.published_at < v.recorded_approval
+      and not exists (
+        select 1 from public.notifications restored
+        where restored.recipient_user_id = v.user_id and restored.type = 'verification_restored'
+      )
+      and not exists (
+        select 1 from public.authorized_student_activity access_change
+        where access_change.student_id = v.student_id and access_change.new_status = 'removed'
+      )
+  `).catch((error) => {
+    historicalCleanup = undefined
+    throw error
+  })
+  await historicalCleanup
+}
+
 export async function syncAnnouncementNotifications(userId: string) {
   await ensureSchema()
+  await removeHistoricalAnnouncementNotifications()
   await getDb().query(notificationInsert(viewerQuery), [userId])
 }
 

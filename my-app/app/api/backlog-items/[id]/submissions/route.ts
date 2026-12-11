@@ -17,22 +17,10 @@ import {
   listBacklogSubmissions,
 } from "@backend/repositories/attachments-repository"
 
-export const runtime = "nodejs"
+import { taskAttachmentParts } from "@/lib/server-task-attachment-parts"
+import { taskAttachmentError, taskAttachmentPartBytes } from "@/lib/task-attachment-upload"
 
-const DOCUMENT_ATTACHMENT_LIMIT_BYTES = 5 * 1024 * 1024
-const VIDEO_ATTACHMENT_LIMIT_BYTES = 10 * 1024 * 1024
-const videoSubmissionFileExtensions = new Set([
-  ".avi",
-  ".m4v",
-  ".mkv",
-  ".mov",
-  ".mp4",
-  ".mpeg",
-  ".mpg",
-  ".ogv",
-  ".webm",
-  ".wmv",
-])
+export const runtime = "nodejs"
 
 function toActiveSubmissionResponse(
   submission: Awaited<ReturnType<typeof listBacklogSubmissions>>[number]
@@ -49,28 +37,6 @@ function toActiveSubmissionResponse(
   }
 }
 
-function getSubmissionFileExtension(fileName: string) {
-  const extensionIndex = fileName.toLowerCase().lastIndexOf(".")
-  return extensionIndex >= 0 ? fileName.toLowerCase().slice(extensionIndex) : ""
-}
-
-function isVideoSubmissionFile(file: File) {
-  const fileType = file.type.toLowerCase()
-  const extension = getSubmissionFileExtension(file.name)
-
-  return fileType.startsWith("video/") || videoSubmissionFileExtensions.has(extension)
-}
-
-function getSubmissionFileSizeLimit(file: File) {
-  return isVideoSubmissionFile(file)
-    ? VIDEO_ATTACHMENT_LIMIT_BYTES
-    : DOCUMENT_ATTACHMENT_LIMIT_BYTES
-}
-
-function formatAttachmentLimit(limit: number) {
-  return `${Math.round(limit / (1024 * 1024))} MB`
-}
-
 function sanitizeFileName(fileName: string) {
   const trimmedName = fileName.trim()
 
@@ -82,6 +48,14 @@ function sanitizeFileName(fileName: string) {
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "")
+}
+
+function hasVideoSignature(bytes: Buffer) {
+  const header = bytes.toString("ascii", 0, 16)
+  const brand = header.slice(8, 12)
+  return (header.slice(4, 8) === "ftyp" && !/^(avif|avis|heic|heix|hevc|hevx|mif1|msf1)$/.test(brand)) ||
+    (header.startsWith("RIFF") && header.slice(8, 12) === "AVI ") ||
+    header.startsWith("FLV\u0001") || bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
 }
 
 function splitFileName(fileName: string) {
@@ -191,31 +165,56 @@ export async function POST(
       return NextResponse.json({ error: "At least one file is required" }, { status: 400 })
     }
 
-    const oversizedFile = files.find((file) => file.size > getSubmissionFileSizeLimit(file))
+    const fileError = files.map(taskAttachmentError).find(Boolean)
+    if (fileError) return NextResponse.json({ error: fileError }, { status: 400 })
 
-    if (oversizedFile) {
-      const limit = getSubmissionFileSizeLimit(oversizedFile)
-      return NextResponse.json(
-        {
-          error: `The limit is ${formatAttachmentLimit(limit)} for ${
-            isVideoSubmissionFile(oversizedFile) ? "videos" : "documents and images"
-          }.`,
-        },
-        { status: 400 }
+    const uploadId = formData.get("uploadId")
+    let assembled: Buffer | undefined
+    let existingSubmissions: Awaited<ReturnType<typeof listBacklogSubmissions>> | undefined
+    if (uploadId !== null) {
+      const part = Number(formData.get("part"))
+      const size = Number(formData.get("size"))
+      const total = Math.ceil(size / taskAttachmentPartBytes)
+      const file = files[0]
+      const error = taskAttachmentError({ name: file.name, type: file.type, size })
+      if (typeof uploadId !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(uploadId) ||
+          files.length !== 1 || !Number.isSafeInteger(size) || !Number.isSafeInteger(part) || part < 0 || part >= total ||
+          file.size !== Math.min(taskAttachmentPartBytes, size - part * taskAttachmentPartBytes) || error) {
+        return NextResponse.json({ error: error ?? "Invalid upload part." }, { status: 400 })
+      }
+      if (part === total - 1) {
+        existingSubmissions = await listBacklogSubmissions(id, user.id)
+        const existing = existingSubmissions.find((submission) => submission.id === uploadId && submission.uploadedByUserId === user.id)
+        if (existing) return NextResponse.json({ submissions: [toActiveSubmissionResponse(existing)] })
+      }
+      const db = await taskAttachmentParts()
+      const scope = [user.id, id, uploadId]
+      if (part === 0) await db.query("delete from public.task_attachment_upload_parts where received_at < now() - interval '1 hour'")
+      await db.query("insert into public.task_attachment_upload_parts (user_id, task_id, upload_id, part, contents) values ($1, $2, $3, $4, $5) on conflict do nothing", [...scope, part, Buffer.from(await file.arrayBuffer())])
+      if (part < total - 1) return NextResponse.json({}, { status: 202 })
+      const { rows: [result] } = await db.query<{ contents: Buffer }>(
+        "select string_agg(contents, ''::bytea order by part) as contents from public.task_attachment_upload_parts where user_id=$1 and task_id=$2 and upload_id=$3 having count(*)=$4::int and min(part)=0 and max(part)=$4::int-1 and sum(octet_length(contents))=$5",
+        [...scope, total, size],
       )
+      if (!result) return NextResponse.json({ error: "The upload is incomplete. Select the file and try again." }, { status: 409 })
+      assembled = result.contents
     }
 
-    const existingSubmissions = await listBacklogSubmissions(id, user.id)
+    const contents = assembled ? [assembled] : await Promise.all(files.map(async (file) => Buffer.from(await file.arrayBuffer())))
+    if (contents.some(hasVideoSignature)) {
+      return NextResponse.json({ error: "Video files cannot be uploaded as task attachments." }, { status: 400 })
+    }
+    existingSubmissions ??= await listBacklogSubmissions(id, user.id)
     const usedFileNames = new Set(
       existingSubmissions.map((submission) => submission.fileName.trim().toLowerCase())
     )
 
     const submissions = await Promise.all(
-      files.map(async (file) => {
-        const submissionId = randomUUID()
+      files.map(async (file, index) => {
+        const submissionId = typeof uploadId === "string" ? uploadId : randomUUID()
         const versionedFileName = createVersionedFileName(file.name, usedFileNames)
         const safeName = sanitizeFileName(versionedFileName) || "submission"
-        const bytes = Buffer.from(await file.arrayBuffer())
+        const bytes = contents[index]
 
         return createBacklogSubmission({
           id: submissionId,
@@ -223,7 +222,7 @@ export async function POST(
           fileName: versionedFileName,
           fileUrl: `/api/backlog-items/${id}/submissions/file?submissionId=${encodeURIComponent(submissionId)}&filename=${encodeURIComponent(safeName)}`,
           fileType: file.type || "application/octet-stream",
-          fileSize: file.size,
+          fileSize: bytes.length,
           fileData: bytes,
         }, user.id)
       })
@@ -270,6 +269,12 @@ export async function POST(
       } catch { console.error("Files saved, but the submission notification could not be created.") }
     }
 
+    if (typeof uploadId === "string") {
+      try {
+        const db = await taskAttachmentParts()
+        await db.query("delete from public.task_attachment_upload_parts where user_id=$1 and task_id=$2 and upload_id=$3", [user.id, id, uploadId])
+      } catch { console.error("Could not clear saved task attachment parts.") }
+    }
     revalidateTag("backlog-items", "max")
 
     return NextResponse.json(

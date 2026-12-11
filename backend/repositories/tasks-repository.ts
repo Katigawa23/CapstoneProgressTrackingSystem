@@ -1,3 +1,5 @@
+import { taskAssignmentSchema } from "./task-assignment-schema"
+import { taskAssigneeIds } from "../../my-app/lib/task-assignees"
 import { randomUUID } from "crypto"
 import { mkdir, readFile, writeFile } from "fs/promises"
 import path from "path"
@@ -40,6 +42,7 @@ export type BacklogRow = {
   dueDate: string | null
   status: string
   checked: boolean
+  assigneeIds?: string[]
   assigneeId: string | null
   priority: "Low" | "Medium" | "High"
   archived: boolean
@@ -61,6 +64,7 @@ type CreateBacklogItemInput = {
   dueDate: string | null
   status: string
   checked: boolean
+  assigneeIds?: string[]
   assigneeId: string | null
   priority?: "Low" | "Medium" | "High"
   createdByName?: string | null
@@ -75,6 +79,7 @@ type UpdateBacklogItemInput = {
   dueDate?: string | null
   status?: string
   checked?: boolean
+  assigneeIds?: string[]
   assigneeId?: string | null
   priority?: "Low" | "Medium" | "High"
   orderIndex?: number
@@ -96,6 +101,7 @@ type BacklogRecord = {
   due_date: string | null
   status: string
   checked: boolean
+  assignee_ids?: string[]
   assignee_id: string | null
   priority: "Low" | "Medium" | "High"
   is_archived: boolean
@@ -200,6 +206,7 @@ type RawBacklogRecord = Partial<BacklogRecord> & {
   createdByName?: string | null
   startDate?: string | null
   dueDate?: string | null
+  assigneeIds?: string[]
   assigneeId?: string | null
   priority?: "Low" | "Medium" | "High" | null
   archivedByUserId?: string | null
@@ -276,6 +283,7 @@ function mapRecord(record: BacklogRecordWithStats): BacklogRow {
     dueDate: record.due_date,
     status: record.status,
     checked: record.checked,
+    assigneeIds: record.assignee_ids ?? (record.assignee_id ? [record.assignee_id] : []),
     assigneeId: record.assignee_id,
     priority: record.priority ?? "Medium",
     archived: record.is_archived ?? false,
@@ -311,6 +319,7 @@ function toRecord(input: BacklogRow): BacklogRecord {
     due_date: input.dueDate,
     status: input.status,
     checked: input.checked,
+    assignee_ids: input.assigneeIds,
     assignee_id: input.assigneeId,
     priority: input.priority,
     is_archived: input.archived,
@@ -585,6 +594,7 @@ function normalizeRecord(record: RawBacklogRecord): BacklogRecord {
     due_date: dueDate,
     status: typeof record.status === "string" ? record.status : "todo",
     checked: typeof record.checked === "boolean" ? record.checked : false,
+    assignee_ids: Array.isArray(record.assignee_ids) ? record.assignee_ids.filter((id): id is string => typeof id === "string") : undefined,
     assignee_id: assigneeId,
     priority,
     is_archived: isArchived ?? false,
@@ -612,6 +622,8 @@ function showFallbackWarning(error: unknown) {
     `Backlog storage is using local file data: ${message}`
   )
 }
+
+let assignmentSchemaReady: Promise<unknown> | undefined
 
 export async function ensureBacklogSchema() {
   if (!schemaReady) {
@@ -1127,6 +1139,11 @@ export async function ensureBacklogSchema() {
   }
 
   await schemaReady
+  assignmentSchemaReady ??= getDb().query(taskAssignmentSchema).catch((error) => {
+    assignmentSchemaReady = undefined
+    throw error
+  })
+  await assignmentSchemaReady
 }
 
 async function getStorageMode(): Promise<BacklogStorageMode> {
@@ -1217,19 +1234,20 @@ async function writeFileRecords(records: BacklogRecord[]) {
 export async function getBacklogCompletionLock(id: string) {
   return withBacklogStore(
     async () => {
-      const result = await getDb().query<{ id: string; project_id: string; parent_id: string | null; status: string; assignee_id: string | null; updated_at: string | Date }>(
+      const result = await getDb().query<{ id: string; project_id: string; parent_id: string | null; status: string; assignee_ids: string[]; assignee_id: string | null; updated_at: string | Date }>(
         `with recursive task_ancestors as (
-          select id, project_id, parent_id, status, assignee_id, updated_at from backlog where id = $1
+          select id, project_id, parent_id, status, assignee_ids, assignee_id, updated_at from backlog where id = $1
           union
-          select parent.id, parent.project_id, parent.parent_id, parent.status, parent.assignee_id, parent.updated_at
+          select parent.id, parent.project_id, parent.parent_id, parent.status, parent.assignee_ids, parent.assignee_id, parent.updated_at
           from backlog parent inner join task_ancestors child on child.parent_id = parent.id
-        ) select id, project_id, parent_id, status, assignee_id, updated_at from task_ancestors`,
+        ) select id, project_id, parent_id, status, assignee_ids, assignee_id, updated_at from task_ancestors`,
         [id]
       )
       const task = result.rows.find((row) => row.id === id)
       return task ? {
         projectId: task.project_id, parentId: task.parent_id,
         status: task.status,
+        assigneeIds: task.assignee_ids,
         assigneeId: task.assignee_id,
         updatedAt: new Date(task.updated_at).toISOString(),
         completed: task.status === "completed",
@@ -1250,7 +1268,7 @@ export async function getBacklogCompletionLock(id: string) {
         ancestorCompleted ||= parent.status === "completed"
         parentId = parent.parent_id
       }
-      return { projectId: task.project_id, parentId: task.parent_id, status: task.status, assigneeId: task.assignee_id, updatedAt: task.created_at, completed: task.status === "completed", ancestorCompleted }
+      return { projectId: task.project_id, parentId: task.parent_id, status: task.status, assigneeIds: task.assignee_ids, assigneeId: task.assignee_id, updatedAt: task.created_at, completed: task.status === "completed", ancestorCompleted }
     }
   )
 }
@@ -1293,7 +1311,7 @@ export async function listBacklogItemsWithStats(
           backlog.due_date,
           backlog.status,
           backlog.checked,
-          backlog.assignee_id,
+          backlog.assignee_id, backlog.assignee_ids,
           backlog.priority,
           backlog.is_archived,
           backlog.archived_at,
@@ -1422,7 +1440,7 @@ export async function listProjectBacklogActivities(
           backlog.due_date,
           backlog.status,
           backlog.checked,
-          backlog.assignee_id,
+          backlog.assignee_id, backlog.assignee_ids,
           backlog.priority,
           backlog.is_archived,
           backlog.archived_at,
@@ -1558,7 +1576,7 @@ export async function createBacklogItem(
           due_date,
           status,
           checked,
-          assignee_id,
+          assignee_id, assignee_ids,
           priority
         )
         select
@@ -1575,12 +1593,15 @@ export async function createBacklogItem(
           $9,
           $10,
           $11,
+          ${input.researchTarget === undefined ? 14 : 15},
           $12
         from next_sequence, next_order, projects
         where projects.id = $2
           and (
             projects.owner_user_id = $13
             or $13 = any(projects.member_user_ids)
+            or exists (select 1 from groups g where g.project_id=projects.id
+              and ($13=g.adviser_user_id or $13=any(g.member_user_ids)))
           )
         returning
           id,
@@ -1595,7 +1616,7 @@ export async function createBacklogItem(
           due_date,
           status,
           checked,
-          assignee_id,
+          assignee_id, assignee_ids,
           priority,
           created_at
         )
@@ -1619,6 +1640,7 @@ export async function createBacklogItem(
           input.priority ?? "Medium",
           ownerUserId,
           ...(input.researchTarget === undefined ? [] : [input.researchTarget]),
+          taskAssigneeIds(input),
         ]
       )
 
@@ -1651,7 +1673,7 @@ export async function createBacklogItem(
             due_date,
             status,
             checked,
-            assignee_id,
+            assignee_id, assignee_ids,
             priority,
             created_at`,
           [input.parentId, createdRecord.id]
@@ -1719,6 +1741,7 @@ export async function createBacklogItem(
         dueDate: input.dueDate,
         status: input.status,
         checked: input.checked,
+        assigneeIds: taskAssigneeIds(input),
         assigneeId: input.assigneeId,
         priority: input.priority ?? "Medium",
         archived: false,
@@ -1812,7 +1835,7 @@ export async function updateBacklogItem(
   return withBacklogStore(
     async () => {
       const fields: string[] = []
-      const values: Array<string | number | boolean | null> = []
+      const values: Array<string | string[] | number | boolean | null> = []
 
       if (typeof input.title === "string") {
         fields.push(`title = $${fields.length + 1}`)
@@ -1849,9 +1872,11 @@ export async function updateBacklogItem(
         values.push(input.checked)
       }
 
-      if ("assigneeId" in input) {
-        fields.push(`assignee_id = $${fields.length + 1}`)
-        values.push(input.assigneeId ?? null)
+      if ("assigneeIds" in input || "assigneeId" in input) {
+        fields.push(`assignee_ids = ${fields.length + 1}`)
+        values.push(taskAssigneeIds(input))
+        fields.push(`assignment_changed_by = ${fields.length + 1}`)
+        values.push(ownerUserId)
       }
 
       if (typeof input.orderIndex === "number" && Number.isFinite(input.orderIndex)) {
@@ -1954,7 +1979,7 @@ export async function updateBacklogItem(
               select 1
               from groups project_group
               where project_group.project_id = projects.id
-                and $${values.length + 1} = any(project_group.member_user_ids)
+                and (${values.length + 1} = any(project_group.member_user_ids) or ${values.length + 1} = project_group.adviser_user_id)
             )
           )
         returning
@@ -1970,7 +1995,7 @@ export async function updateBacklogItem(
           backlog.due_date,
           backlog.status,
           backlog.checked,
-          backlog.assignee_id,
+          backlog.assignee_id, backlog.assignee_ids,
           backlog.priority,
           backlog.created_at`
       const parameters = [...values, ownerUserId, expectedStatus ?? null]
@@ -2069,8 +2094,8 @@ export async function updateBacklogItem(
         status: typeof input.status === "string" ? input.status : current.status,
         checked:
           typeof input.checked === "boolean" ? input.checked : current.checked,
-        assigneeId:
-          "assigneeId" in input ? input.assigneeId ?? null : current.assigneeId,
+        assigneeIds: ("assigneeIds" in input || "assigneeId" in input) ? taskAssigneeIds(input) : taskAssigneeIds(current),
+        assigneeId: ("assigneeIds" in input || "assigneeId" in input) ? taskAssigneeIds(input)[0] ?? null : current.assigneeId,
         priority: current.priority,
         orderIndex:
           typeof input.orderIndex === "number" && Number.isFinite(input.orderIndex)

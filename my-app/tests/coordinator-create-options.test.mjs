@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate'
 
 function loadRoute(path, imports) {
   const source = fs.readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -14,6 +15,7 @@ function loadRoute(path, imports) {
       if (name === 'next/server') return {
         NextResponse: { json: (body, init) => init?.status ? { ...body, status: init.status } : body },
       }
+      if (name === 'next/cache' && !(name in imports)) return { revalidatePath() {}, revalidateTag() {} }
       if (!(name in imports)) throw new Error(`Missing import mock for ${name}`)
       return imports[name]
     },
@@ -23,6 +25,21 @@ function loadRoute(path, imports) {
   }).outputText, context)
   return context.exports
 }
+
+test('student spreadsheet import checks CSV headers, row numbers, and limits and exports an XLSX template', async () => {
+  const { readStudentImportFile, createStudentExcelTemplate } = loadRoute('../lib/student-import-spreadsheet.ts', {
+    fflate: { strFromU8, unzipSync, zipSync, strToU8 },
+    '@/lib/student-email-import': loadRoute('../lib/student-email-import.ts', {}),
+  })
+  const csv = (content) => new File([content], 'students.csv')
+  const rows = await readStudentImportFile(csv('\uFEFFName,Microsoft Email\r\n"Student, One", first@alabang.sti.edu.ph \r\n\r\n"Student\r\nTwo",second@alabang.sti.edu.ph'))
+  assert.deepEqual([...rows].map(({ row, email }) => [row, email]), [[2, 'first@alabang.sti.edu.ph'], [4, 'second@alabang.sti.edu.ph']])
+  await assert.rejects(readStudentImportFile(csv('Email\nstudent@example.com')), /Microsoft Email column/)
+  await assert.rejects(readStudentImportFile(csv('Microsoft Email\n' + 'student@example.com\n'.repeat(251))), /250 student rows/)
+  const template = unzipSync(createStudentExcelTemplate())
+  assert.match(strFromU8(template['xl/worksheets/sheet1.xml']), /Microsoft Email.*sample\.student\.000001@alabang\.sti\.edu\.ph/)
+  assert.match(strFromU8(template['xl/_rels/workbook.xml.rels']), /Target="worksheets\/sheet1\.xml"/)
+})
 
 test('archive access follows the current coordinator program assignment', async () => {
   let user = { id: 'new-coordinator', role: 'faculty' }
@@ -198,7 +215,7 @@ test('group creation reports expired sessions and invalid form data accurately',
 test('a failed group sync rolls back the project insert on the same database connection', async () => {
   const source = fs.readFileSync(new URL('../lib/server-project-repository.ts', import.meta.url), 'utf8')
   const ast = ts.createSourceFile('repository.ts', source, ts.ScriptTarget.Latest, true)
-  const names = ['createProject', 'syncProjectGroupFromProject', 'insertProjectMemberAccessRecords']
+  const names = ['createProject', 'resolveProjectTerm', 'syncProjectGroupFromProject', 'insertProjectMemberAccessRecords']
   const functions = ast.statements.filter((node) => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
   assert.equal(functions.length, names.length)
   const calls = []
@@ -208,6 +225,9 @@ test('a failed group sync rolls back the project insert on the same database con
       const statement = sql.trim().replace(/\s+/g, ' ')
       calls.push(statement)
       if (statement.startsWith('update groups')) throw failure
+      if (statement.startsWith('select id, label from project_configuration_options')) {
+        return { rowCount: 1, rows: [{ id: 'term-id', label: 'First term' }] }
+      }
       return { rowCount: 0, rows: [] }
     },
     release() { calls.push('release') },
@@ -228,7 +248,7 @@ test('a failed group sync rolls back the project insert on the same database con
   vm.runInNewContext(ts.transpileModule(functions.map((node) => node.getText(ast)).join('\n'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText, context)
-  await assert.rejects(context.exports.createProject({ memberUserIds: [] }, 'coordinator'), (error) => error === failure)
+  await assert.rejects(context.exports.createProject({ memberUserIds: [], syTerm: 'First term', syTermId: 'term-id' }, 'coordinator'), (error) => error === failure)
   assert.equal(calls[0], 'begin')
   assert.ok(calls.some((statement) => statement.startsWith('insert into projects')))
   assert.deepEqual(calls.slice(-2), ['rollback', 'release'])
@@ -310,9 +330,16 @@ test('student management requests require one assigned program and pass it to ev
     '@/lib/server-auth': { readAuthenticatedUser: async () => ({ id: 'coordinator', role: 'faculty' }) },
     '@/lib/server-coordinator-assignments': { listAssignedCoordinatorPrograms: async () => [{ id: programId }, { id: otherProgram }] },
     '@/lib/coordinator-program-context': { coordinatorProgramParam: 'programId' },
+    '@/lib/student-email-import': loadRoute('../lib/student-email-import.ts', {}),
     '@/lib/server-authorized-students': {
       listAuthorizedStudents: async (_actor, id) => { calls.push(['list', id]); return [] },
       addAuthorizedStudents: async (_actor, id) => { calls.push(['add', id]); return true },
+      findExistingStudentEmails: async (_actor, id) => {
+        calls.push(['preview', id]); return new Set(['existing@alabang.sti.edu.ph'])
+      },
+      importNewAuthorizedStudents: async (_actor, id, year, emails) => {
+        calls.push(['import', id, year, ...emails]); return { allowed: true, validYear: true, added: emails.length }
+      },
       setAuthorizedStudentStatus: async (_actor, id, ids) => {
         calls.push(['change', id, ...ids]); return 'forbidden'
       },
@@ -328,5 +355,19 @@ test('student management requests require one assigned program and pass it to ev
   assert.equal((await POST(request(programId, { programId: otherProgram }))).status, 403)
   assert.equal((await POST(request(programId, { yearLevel: '3rd Year', emails: ['student@alabang.sti.edu.ph'] }))).status, 201)
   assert.equal((await PATCH(request(programId, { ids: [studentId], status: 'disabled' }))).status, 403)
-  assert.deepEqual(calls, [['list', programId], ['add', programId], ['change', programId, studentId]])
+  const file = { mode: 'preview', rows: [
+    { row: 2, email: ' Student@ALABANG.STI.EDU.PH ' },
+    { row: 3, email: 'student@alabang.sti.edu.ph' },
+    { row: 5, email: 'existing@alabang.sti.edu.ph' },
+    { row: 6, email: 'student@example.com' },
+  ] }
+  assert.equal((await POST(request(unassigned, file))).status, 403)
+  const preview = await POST(request(programId, file))
+  assert.equal(preview.total, 4)
+  assert.deepEqual([...preview.issues].map(({ row, kind }) => [row, kind]), [[3, 'duplicate'], [5, 'existing'], [6, 'invalid']])
+  const result = await POST(request(programId, { mode: 'file', yearLevel: '3rd Year', emails: preview.emails }))
+  assert.equal(result.status, 201)
+  assert.equal(result.added, 1)
+  assert.deepEqual(calls, [['list', programId], ['add', programId], ['change', programId, studentId],
+    ['preview', programId], ['import', programId, '3rd Year', 'student@alabang.sti.edu.ph']])
 })

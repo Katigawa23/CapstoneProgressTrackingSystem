@@ -1,5 +1,6 @@
 "use client"
 
+import { ProjectSyTerm } from "@/components/projects/project-sy-term"
 import { useEffect, useId, useState, type FormEvent } from "react"
 import { ArrowLeft, ArrowUpRight, BookOpen, Clock3, FileText, Search, UserRound, Users } from "lucide-react"
 import Link from "next/link"
@@ -148,7 +149,7 @@ function FinalProjectDetails({ project, mode }: { project: FinalProject; mode: P
 function ProjectMetadata({ project, showStatus = false }: { project: FinalProject; showStatus?: boolean }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">{project.type}</span>
+      <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">{project.groupTypeLabel || project.type}</span>
       <span>{project.year}</span>
       {showStatus && <span className="basis-full">{finalMaterialStatuses[project.status]}</span>}
     </span>
@@ -175,6 +176,7 @@ function FinalProjectCard({ project, mode, excerpt }: {
           </span>}
           <span className="mt-auto pt-1">
             <ProjectMetadata project={project} showStatus={mode !== "published"} />
+            <ProjectSyTerm term={project.syTerm} />
           </span>
         </button>
       </DialogTrigger>
@@ -215,6 +217,9 @@ export function FinalProjectsView({ published = [], own = [], review, viewerId }
   }, [historyKey])
 
   const term = query.trim().toLowerCase()
+  const additionalTypes = [...new Set(published.map((project) => project.groupTypeLabel || project.type))]
+    .filter((label) => label !== "Thesis" && label !== "Capstone")
+    .sort((left, right) => left.localeCompare(right))
   const recent = history.filter((value) => value.toLowerCase().includes(term)).slice(0, 4)
   const recentTerms = new Set(recent.map((value) => value.toLowerCase()))
   const related = term.length >= 2 && showSuggestions
@@ -316,6 +321,7 @@ export function FinalProjectsView({ published = [], own = [], review, viewerId }
             <option value="">All project types</option>
             <option value="Thesis">Thesis</option>
             <option value="Capstone">Capstone</option>
+            {additionalTypes.map((label) => <option key={label} value={label}>{label}</option>)}
           </select>
         </form>
       )}

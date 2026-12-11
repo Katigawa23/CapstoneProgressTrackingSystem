@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { studentFileMaxMb, type StudentImportPreview } from "@/lib/student-email-import"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { AuthorizedStudent } from "@/lib/server-authorized-students"
 
@@ -25,6 +27,7 @@ async function request(url: string, method: "POST" | "PATCH", body: object) {
     const payload = await response.json().catch(() => null)
     throw new Error(payload?.error ?? "Could not save changes.")
   }
+  return response
 }
 
 export function StudentManagement({ userId, program, yearLevels, initialStudents }: {
@@ -42,6 +45,13 @@ export function StudentManagement({ userId, program, yearLevels, initialStudents
   const [change, setChange] = useState<{ students: AuthorizedStudent[]; status: AccessChange; bulk: boolean } | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [notice, setNotice] = useState("")
+  const [method, setMethod] = useState("paste")
+  const [pasteEmails, setPasteEmails] = useState("")
+  const [fileName, setFileName] = useState("")
+  const [preview, setPreview] = useState<StudentImportPreview | null>(null)
+  const [readingFile, setReadingFile] = useState(false)
+  const [fileError, setFileError] = useState("")
+  const uploading = editor === "bulk" && method === "upload"
   const term = search.trim().toLowerCase()
   const visible = students.filter((student) => [student.email, student.program, student.yearLevel]
     .some((value) => value.toLowerCase().includes(term)))
@@ -61,17 +71,71 @@ export function StudentManagement({ userId, program, yearLevels, initialStudents
     setChange({ students: studentsToChange, status, bulk })
   }
 
+  function clearFile() {
+    setFileName("")
+    setPreview(null)
+    setFileError("")
+  }
+
+  async function selectFile(files: FileList | null) {
+    if (!files?.length || readingFile || pending) return
+    clearFile()
+    if (files.length !== 1) {
+      setFileError("Choose one Excel or CSV file at a time.")
+      return
+    }
+    const file = files[0]
+    setFileName(file.name)
+    setReadingFile(true)
+    setDialogError("")
+    try {
+      const { readStudentImportFile } = await import("@/lib/student-import-spreadsheet")
+      const rows = await readStudentImportFile(file)
+      const response = await request(programEndpoint, "POST", { mode: "preview", rows })
+      setPreview(await response.json())
+    } catch (cause) {
+      setFileError(cause instanceof Error ? cause.message : "Could not read the file.")
+    } finally {
+      setReadingFile(false)
+    }
+  }
+
+  async function downloadTemplate() {
+    try {
+      const { createStudentExcelTemplate } = await import("@/lib/student-import-spreadsheet")
+      const bytes = Uint8Array.from(createStudentExcelTemplate())
+      const link = document.createElement("a")
+      link.href = URL.createObjectURL(new Blob([bytes.buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }))
+      link.download = "tracksphere-student-import.xlsx"
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    } catch {
+      setFileError("Could not download the Excel template.")
+    }
+  }
+
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || !program) return
+    if (pending || readingFile || !program || (uploading && !preview?.emails.length)) return
     const form = new FormData(event.currentTarget)
     const text = String(form.get("emails") ?? "").trim()
-    const emails = editor === "bulk" ? text.split(/[\s,;]+/).filter(Boolean) : [text]
+    const emails = uploading ? preview!.emails : editor === "bulk" ? text.split(/[\s,;]+/).filter(Boolean) : [text]
     setPending(true)
     setDialogError("")
     setError("")
     try {
-      await request(programEndpoint, "POST", { emails, yearLevel: form.get("yearLevel") })
+      const saved = await request(programEndpoint, "POST", {
+        emails, yearLevel: form.get("yearLevel"), ...(uploading ? { mode: "file" } : {}),
+      })
+      if (editor === "bulk") {
+        const { added } = await saved.json() as { added: number }
+        const skipped = uploading ? preview!.issues.length : 0
+        setNotice(`Imported ${added} ${added === 1 ? "student" : "students"}.${skipped ? ` Skipped ${skipped} ${skipped === 1 ? "row" : "rows"}.` : ""}`)
+      }
       window.dispatchEvent(new CustomEvent(studentOptionsChangedEvent, { detail: program.id }))
       setEditor(null)
       const response = await fetch(programEndpoint, { cache: "no-store" })
@@ -119,7 +183,14 @@ export function StudentManagement({ userId, program, yearLevels, initialStudents
           {program && <p className="mt-1 text-sm text-muted-foreground">Manage authorized students under {program.label}.</p>}
         </div>
         {program && <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => { setDialogError(""); setEditor("bulk") }} disabled={pending}>Bulk Import</Button>
+          <Button variant="outline" onClick={() => {
+            setDialogError("")
+            setNotice("")
+            setMethod("paste")
+            setPasteEmails("")
+            clearFile()
+            setEditor("bulk")
+          }} disabled={pending}>Bulk Import</Button>
           <Button onClick={() => { setDialogError(""); setEditor("single") }} disabled={pending}><Plus aria-hidden="true" />Add Student</Button>
         </div>}
       </header>
@@ -194,8 +265,8 @@ export function StudentManagement({ userId, program, yearLevels, initialStudents
           </table>
         </div>
       </>}
-      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !pending) setEditor(null) }}>
-        <DialogContent>
+      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !pending && !readingFile) setEditor(null) }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editor === "bulk" ? "Bulk Import" : "Add Student"}</DialogTitle>
             <DialogDescription>Authorize STI Alabang Microsoft accounts for {program?.label}.</DialogDescription>
@@ -210,15 +281,64 @@ export function StudentManagement({ userId, program, yearLevels, initialStudents
                 {yearLevels.map((year) => <option key={year}>{year}</option>)}
               </select>
             </label>
-            <label className="grid gap-1 text-sm">{editor === "bulk" ? "Microsoft emails" : "Microsoft email"}
-              {editor === "bulk"
-                ? <textarea required name="emails" rows={5} maxLength={65_000} className={control} placeholder="Paste up to 250 emails, one per line" />
-                : <Input required name="emails" type="email" maxLength={254} />}
-            </label>
+            {editor === "bulk" ? <Tabs value={method} onValueChange={(value) => { setMethod(value); setDialogError("") }}>
+              <TabsList className="w-full">
+                <TabsTrigger value="paste" disabled={pending}>Paste Emails</TabsTrigger>
+                <TabsTrigger value="upload" disabled={pending}>Upload Excel</TabsTrigger>
+              </TabsList>
+              <TabsContent value="upload" className="min-w-0 space-y-3">
+                <label className="grid cursor-pointer gap-1 rounded-md border border-dashed p-3 text-center text-sm hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring"
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => { event.preventDefault(); void selectFile(event.dataTransfer.files) }}>
+                  <span className="font-medium">Choose a file or drag it here</span>
+                  <span className="text-muted-foreground">.xlsx or .csv · {studentFileMaxMb} MB max · Up to 250 students</span>
+                  <input type="file" className="sr-only" accept=".xlsx,.csv" disabled={readingFile || pending}
+                    onChange={(event) => { void selectFile(event.currentTarget.files); event.currentTarget.value = "" }} />
+                </label>
+                <Button type="button" size="sm" variant="outline" onClick={() => void downloadTemplate()}>Download Excel Template</Button>
+                <p className="text-xs text-muted-foreground">Replace the sample emails with your student list. Keep the Microsoft Email header.</p>
+                {fileName && <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="min-w-0 break-all">{fileName}</span>
+                  <Button type="button" size="sm" variant="ghost" disabled={readingFile || pending} onClick={clearFile}>Remove File</Button>
+                </div>}
+                {readingFile && <p role="status" className="text-sm text-muted-foreground">Checking file…</p>}
+                {fileError && <p role="alert" className="text-sm text-destructive">{fileError}</p>}
+                {preview && <div className="space-y-2 rounded-md border p-3 text-sm">
+                  <p className="font-medium">Import preview</p>
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3">
+                    {[
+                      ["Total student emails", preview.total], ["Valid new emails", preview.emails.length],
+                      ["Existing accounts", preview.issues.filter(({ kind }) => kind === "existing").length],
+                      ["Duplicate emails", preview.issues.filter(({ kind }) => kind === "duplicate").length],
+                      ["Invalid emails", preview.issues.filter(({ kind }) => kind === "invalid").length],
+                    ].map(([label, count]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-medium">{count}</dd></div>)}
+                  </dl>
+                  {preview.emails.length > 0 && <details className="border-t pt-2 text-xs">
+                    <summary className="cursor-pointer font-medium">View valid new emails</summary>
+                    <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto">
+                      {preview.emails.map((email) => <li key={email} className="break-all">{email}</li>)}
+                    </ul>
+                  </details>}
+                  {preview.issues.length > 0 && <ul className="max-h-32 space-y-1 overflow-y-auto border-t pt-2 text-xs">
+                    {preview.issues.map(({ row, email, kind, message }) => <li key={row} className={`break-all ${kind === "invalid" ? "text-destructive" : "text-muted-foreground"}`}>
+                      <span className="font-medium">Row {row}</span> · {email && `${email} · `}{message}
+                    </li>)}
+                  </ul>}
+                </div>}
+              </TabsContent>
+              <TabsContent value="paste"><label className="grid gap-1 text-sm">Microsoft emails
+                <textarea required name="emails" rows={5} maxLength={65_000} className={control} placeholder="Paste up to 250 emails, one per line"
+                  value={pasteEmails} onChange={(event) => setPasteEmails(event.target.value)} />
+              </label></TabsContent>
+            </Tabs> : <label className="grid gap-1 text-sm">Microsoft email
+              <Input required name="emails" type="email" maxLength={254} />
+            </label>}
             {dialogError && <p role="alert" className="text-sm text-destructive">{dialogError}</p>}
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={pending} onClick={() => setEditor(null)}>Cancel</Button>
-              <Button type="submit" disabled={pending}>{pending ? "Saving…" : editor === "bulk" ? "Import Students" : "Add Student"}</Button>
+              <Button type="button" variant="outline" disabled={pending || readingFile} onClick={() => setEditor(null)}>Cancel</Button>
+              <Button type="submit" disabled={pending || readingFile || (uploading && !preview?.emails.length)}>
+                {pending ? "Saving…" : uploading && preview?.emails.length ? `Import ${preview.emails.length} Students` : editor === "bulk" ? "Import Students" : "Add Student"}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

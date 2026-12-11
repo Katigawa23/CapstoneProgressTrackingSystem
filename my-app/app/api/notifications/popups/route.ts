@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { readAuthenticatedUser } from "@/lib/server-auth"
 import { claimNotificationPopups } from "@/lib/server-notification-repository"
+import { ensureAnnouncementAccessSchema } from "@/lib/server-announcements"
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid notification IDs." }, { status: 400 })
   }
   try {
+    await ensureAnnouncementAccessSchema()
     const claimed = await claimNotificationPopups(user.id, ids)
     return NextResponse.json({ claimed }, { headers: { "Cache-Control": "private, no-store" } })
   } catch (error) {

@@ -1,5 +1,6 @@
 "use client"
 
+import { AssigneeCombobox } from "./assignee-combobox"
 import * as React from "react"
 import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
@@ -34,6 +35,8 @@ type EditWorkItemDialogProps = {
   onDescriptionChange: (value: string) => void
   onStartDateChange: (value: Date | undefined) => void
   onDueDateChange: (value: Date | undefined) => void
+  assigneeIds: string[]
+  onAssigneeChange: (ids: string[]) => void
   onSave: () => void
 }
 
@@ -52,6 +55,7 @@ export function EditWorkItemDialog({
   onDescriptionChange,
   onStartDateChange,
   onDueDateChange,
+  assigneeIds, onAssigneeChange,
   onSave,
 }: EditWorkItemDialogProps) {
   return (
@@ -137,6 +141,8 @@ export function EditWorkItemDialog({
           </div>
 
           <div className="space-y-2">
+            <label className="block text-sm font-medium">Assignees</label>
+            <AssigneeCombobox value={assigneeIds} onChange={onAssigneeChange} showNames />
             <label className="text-sm font-medium text-black">Description</label>
             <Textarea
               value={description}

@@ -1,5 +1,6 @@
 "use client"
 
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import Link from "next/link"
 import { ArrowUpRight, CalendarDays, CheckCheck } from "lucide-react"
 import type { BacklogApiItem } from "../types"
@@ -19,7 +20,7 @@ export function StudentTodo({ items, userId, projectIds }: {
     return Number.isFinite(time) ? time : Infinity
   }
   const tasks = items.filter((item) =>
-    item.assigneeId === userId && item.status !== "completed" &&
+    taskAssigneeIds(item).includes(userId) && item.status !== "completed" &&
     !item.parentId && !item.archived && !item.deleted && projectIds.includes(item.projectId ?? "")
   ).sort((left, right) => {
     const priority = priorityRank[left.priority ?? "Medium"] - priorityRank[right.priority ?? "Medium"]

@@ -65,43 +65,10 @@ import type {
   SubmissionDraft,
 } from "./types"
 
-const DOCUMENT_ATTACHMENT_LIMIT_BYTES = 5 * 1024 * 1024
-const VIDEO_ATTACHMENT_LIMIT_BYTES = 10 * 1024 * 1024
+import { taskAttachmentError, taskAttachmentPartBytes } from "@/lib/task-attachment-upload"
+
 const SUBMISSION_BATCH_MAX_FILES = 3
-const videoSubmissionFileExtensions = new Set([
-  ".avi",
-  ".m4v",
-  ".mkv",
-  ".mov",
-  ".mp4",
-  ".mpeg",
-  ".mpg",
-  ".ogv",
-  ".webm",
-  ".wmv",
-])
 
-function getSubmissionFileExtension(fileName: string) {
-  const extensionIndex = fileName.toLowerCase().lastIndexOf(".")
-  return extensionIndex >= 0 ? fileName.toLowerCase().slice(extensionIndex) : ""
-}
-
-function isVideoSubmissionFile(file: File) {
-  const fileType = file.type.toLowerCase()
-  const extension = getSubmissionFileExtension(file.name)
-
-  return fileType.startsWith("video/") || videoSubmissionFileExtensions.has(extension)
-}
-
-function getSubmissionFileSizeLimit(file: File) {
-  return isVideoSubmissionFile(file)
-    ? VIDEO_ATTACHMENT_LIMIT_BYTES
-    : DOCUMENT_ATTACHMENT_LIMIT_BYTES
-}
-
-function formatAttachmentLimit(limit: number) {
-  return `${Math.round(limit / (1024 * 1024))} MB`
-}
 
 export function DashboardBoard({
   supportsResearchTracking,
@@ -607,111 +574,39 @@ export function DashboardBoard({
     [canAccessComments, commentAssets]
   )
 
-  const uploadSubmissionFile = React.useCallback(
-    (todoId: string, draft: SubmissionDraft) =>
-      new Promise<DashboardSubmission>((resolve, reject) => {
-        const formData = new FormData()
-        formData.append("files", draft.file)
+  const uploadSubmissionFile = React.useCallback(async (todoId: string, draft: SubmissionDraft) => {
+    const { file } = draft
+    const parts = Math.ceil(file.size / taskAttachmentPartBytes)
+    setSubmissionDrafts((current) => ({
+      ...current,
+      [todoId]: (current[todoId] ?? []).map((item) => item.id === draft.id ? { ...item, status: "uploading" } : item),
+    }))
+    let uploaded: DashboardSubmission | undefined
+    for (let part = 0; part < parts; part++) {
+      const formData = new FormData()
+      formData.append("files", file.slice(part * taskAttachmentPartBytes, (part + 1) * taskAttachmentPartBytes, file.type), file.name)
+      if (parts > 1) {
+        formData.set("uploadId", draft.id)
+        formData.set("part", String(part))
+        formData.set("size", String(file.size))
+      }
 
-        const request = new XMLHttpRequest()
-        request.open("POST", `/api/backlog-items/${todoId}/submissions`)
-        request.responseType = "json"
-        let fallbackProgressTimer: number | null = null
-        const initialProgress = Math.max(draft.progress, 8)
+      const response = await fetch(`/api/backlog-items/${todoId}/submissions`, { method: "POST", body: formData })
+      const result = await response.json().catch(() => null) as { error?: string; submissions?: DashboardSubmission[] } | null
+      if (!response.ok) throw new Error(result?.error ?? "Failed to upload submission")
+      uploaded = result?.submissions?.[0]
+      const progress = Math.max(draft.progress, Math.round(((part + 1) / parts) * 100))
+      setSubmissionDrafts((current) => ({
+        ...current,
+        [todoId]: (current[todoId] ?? []).map((item) => item.id === draft.id
+          ? { ...item, progress, status: uploaded ? "complete" : "uploading" }
+          : item),
+      }))
+    }
 
-        const clearFallbackTimer = () => {
-          if (fallbackProgressTimer !== null) {
-            window.clearInterval(fallbackProgressTimer)
-            fallbackProgressTimer = null
-          }
-        }
-
-        const updateDraftProgress = (
-          progress: number,
-          status: SubmissionDraft["status"]
-        ) => {
-          setSubmissionDrafts((current) => ({
-            ...current,
-            [todoId]: (current[todoId] ?? []).map((item) =>
-              item.id === draft.id ? { ...item, progress, status } : item
-            ),
-          }))
-        }
-
-        updateDraftProgress(initialProgress, "uploading")
-
-        if (initialProgress < 100) {
-          fallbackProgressTimer = window.setInterval(() => {
-            setSubmissionDrafts((current) => ({
-              ...current,
-              [todoId]: (current[todoId] ?? []).map((item) => {
-                if (item.id !== draft.id || item.status === "complete") {
-                  return item
-                }
-
-                const nextProgress =
-                  item.progress >= 90 ? item.progress : item.progress + 12
-
-                return {
-                  ...item,
-                  progress: nextProgress,
-                  status: "uploading",
-                }
-              }),
-            }))
-          }, 250)
-        }
-
-        request.upload.addEventListener("progress", (event) => {
-          if (!event.lengthComputable) {
-            return
-          }
-
-          const progress = Math.min(
-            100,
-            Math.round((event.loaded / event.total) * 100)
-          )
-
-          updateDraftProgress(Math.max(initialProgress, progress), "uploading")
-        })
-
-        request.addEventListener("load", () => {
-          clearFallbackTimer()
-
-          if (request.status < 200 || request.status >= 300) {
-            const response = request.response as
-              | { error?: string; details?: string }
-              | null
-            const errorMessage =
-              response?.details || response?.error || "Failed to upload submission"
-            reject(new Error(errorMessage))
-            return
-          }
-
-          const response = request.response as
-            | { submissions?: DashboardSubmission[] }
-            | null
-          const uploadedSubmission = response?.submissions?.[0]
-
-          if (!uploadedSubmission) {
-            reject(new Error("Missing uploaded submission"))
-            return
-          }
-
-          updateDraftProgress(100, "complete")
-          resolve(uploadedSubmission)
-        })
-
-        request.addEventListener("error", () => {
-          clearFallbackTimer()
-          updateDraftProgress(draft.progress, "error")
-          reject(new Error("Failed to upload submission"))
-        })
-
-        request.send(formData)
-      }),
-    []
-  )
+    if (!uploaded) throw new Error("Missing uploaded submission")
+    return uploaded
+  }, [])
 
   const handleSubmissionAttach = React.useCallback(
     (todoId: string, files: FileList | null) => {
@@ -727,17 +622,9 @@ export function DashboardBoard({
         return
       }
 
-      const oversizedFile = Array.from(files).find((file) => {
-        return file.size > getSubmissionFileSizeLimit(file)
-      })
-
-      if (oversizedFile) {
-        const limit = getSubmissionFileSizeLimit(oversizedFile)
-        setSubmissionAlertDescription(
-          `Please choose ${oversizedFile.name} again. The limit is ${formatAttachmentLimit(limit)} for ${
-            isVideoSubmissionFile(oversizedFile) ? "videos" : "documents and images"
-          }.`
-        )
+      const fileError = Array.from(files).map(taskAttachmentError).find(Boolean)
+      if (fileError) {
+        setSubmissionAlertDescription(fileError)
         setIsEmptySubmissionAlertOpen(true)
         return
       }
@@ -772,7 +659,8 @@ export function DashboardBoard({
           }))
           uploadSucceeded = true
         } catch (error) {
-          console.error(error)
+          setSubmissionAlertDescription(error instanceof Error ? error.message : "Could not upload the task attachment.")
+          setIsEmptySubmissionAlertOpen(true)
           setSubmissionDrafts((current) => ({
             ...current,
             [todoId]: (current[todoId] ?? []).map((draft) =>

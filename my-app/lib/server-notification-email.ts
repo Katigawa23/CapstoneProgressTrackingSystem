@@ -139,7 +139,7 @@ export async function processPendingTaskEmails(limit = 5, notificationId?: strin
         select n.id, n.type, n.title, n.message, n.recipient_user_id,
           recipient.email as recipient_email, recipient.name as recipient_name,
           b.title as task_title, b.description, b.priority, b.due_date::text,
-          b.assignee_id, b.status as task_status,
+          case when n.recipient_user_id = any(b.assignee_ids) then n.recipient_user_id end as assignee_id, b.status as task_status,
           coalesce((select nullif(g.group_name, '') from groups g where g.project_id = p.id limit 1), p.project_name) as project_name
         from notifications n
         join lateral (select email, name from users where microsoft_user_id = n.recipient_user_id
@@ -147,7 +147,7 @@ export async function processPendingTaskEmails(limit = 5, notificationId?: strin
         left join backlog b on b.id = n.backlog_item_id and not b.is_archived and not b.is_deleted
         left join projects p on p.id = n.project_id
         where n.id = $1 and (
-          (n.type in ('task_assigned', 'task_approved', 'task_revision_requested') and b.assignee_id = n.recipient_user_id)
+          (n.type in ('task_assigned', 'task_approved', 'task_revision_requested') and n.recipient_user_id = any(b.assignee_ids))
           or (n.type in ('student_file_submitted', 'student_link_submitted') and b.id is not null and (
             recipient.name = any(p.project_adviser)
             or exists (select 1 from groups g where g.project_id = p.id and g.adviser_user_id = n.recipient_user_id)

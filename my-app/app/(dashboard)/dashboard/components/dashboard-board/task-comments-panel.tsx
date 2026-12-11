@@ -1,3 +1,4 @@
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import { useRef, useState } from "react"
 import { DelayedLoading } from "@/components/ui/delayed-loading"
 import { isCommentImage, readCommentAsset } from "@/lib/comment-assets"
@@ -61,7 +62,7 @@ type TaskCommentsPanelProps = {
   onEditComment: (comment: DashboardComment) => void
   onDeleteComment: (comment: DashboardComment) => void
   onStatusChange: (todoId: string, nextStatus: TodoItem["status"]) => void
-  onAssigneeChange: (todoId: string, assigneeId: string | null) => void
+  onAssigneeChange: (todoId: string, assigneeId: string[]) => void
 }
 
 function CommentAttachment({
@@ -241,7 +242,7 @@ export function TaskCommentsPanel({
         : "No due date",
     },
     {
-      label: "Assignee",
+      label: "Assignees",
       value: selectedAssignee?.name ?? "Unassigned",
     },
     { label: "Created by", value: createdByLabel },
@@ -345,39 +346,10 @@ export function TaskCommentsPanel({
                   <div className="mt-0.5">
                     <PriorityBadge priority={selectedTodo.priority} />
                   </div>
-                ) : item.label === "Assignee" ? (
+                ) : item.label === "Assignees" ? (
                   <div className="mt-1">
-                    {canEditAssignee && selectedTodo.status !== "completed" ? (
-                      <AssigneeCombobox
-                        value={selectedTodo.assigneeId}
-                        onChange={(assigneeId) => onAssigneeChange(selectedTodo.id, assigneeId)}
-                        className="border-slate-200 bg-transparent hover:bg-slate-100 dark:border-[var(--input)] dark:bg-[var(--card)] dark:hover:bg-[var(--surface-hover)]"
-                        fallbackClassName="text-[9px]"
-                        unassignedIconClassName="text-slate-500 dark:text-slate-300"
-                        contentClassName="dark:border-[var(--border)] dark:bg-[var(--card)]"
-                      />
-                    ) : (
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          {selectedAssignee?.initials ? (
-                            <Avatar userId={selectedTodo.assigneeId} tabIndex={0} className="h-7 w-7 cursor-default">
-                              <AvatarFallback className="text-[9px]">
-                                {selectedAssignee.initials}
-                              </AvatarFallback>
-                            </Avatar>
-                          ) : (
-                            <div tabIndex={0} className="flex h-7 w-7 cursor-default items-center justify-center rounded-full border border-slate-200 bg-white text-[11px] font-medium text-slate-500 dark:border-[var(--input)] dark:bg-[var(--card)] dark:text-slate-300">
-                              -
-                            </div>
-                          )}
-                        </TooltipTrigger>
-                        <TooltipContent sideOffset={6}>
-                          <p className="text-xs font-medium">{item.value}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                    )}
+                    <AssigneeCombobox value={taskAssigneeIds(selectedTodo)} disabled={!canEditAssignee || selectedTodo.status === "completed"}
+                      onChange={(ids) => onAssigneeChange(selectedTodo.id, ids)} />
                   </div>
                 ) : item.label === "Created by" ? (
                   <div className="mt-1 flex min-w-0 items-center gap-2">

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { revalidatePath, revalidateTag } from "next/cache"
 
 import { requireAuthenticatedUser } from "@/lib/server-auth"
 import {
@@ -101,6 +102,11 @@ export async function PATCH(request: Request) {
     }
     const option = await updateProjectConfigurationOption(body.id, label, programGroupTypes)
     if (!option) return NextResponse.json({ error: "Option not found." }, { status: 404 })
+    if (option.category === "sy_term") {
+      revalidateTag("projects", { expire: 0 })
+      revalidatePath("/dashboard", "layout")
+      revalidatePath("/coordinator", "layout")
+    }
     return NextResponse.json({ option })
   } catch (error) {
     if (isDuplicateError(error)) return NextResponse.json({ error: "This option already exists." }, { status: 409 })
@@ -119,6 +125,10 @@ export async function DELETE(request: Request) {
     if (!deleted) return NextResponse.json({ error: "Option not found." }, { status: 404 })
     return NextResponse.json({ success: true })
   } catch (error) {
+    if (isForeignKeyError(error) && typeof error === "object" && error && "constraint" in error &&
+        error.constraint === "projects_sy_term_id_fkey") {
+      return NextResponse.json({ error: "This SY Term cannot be deleted because it is associated with existing projects." }, { status: 409 })
+    }
     if (isForeignKeyError(error)) return NextResponse.json({ error: "Remove this program’s coordinator assignment in Coordinator Management, then try again." }, { status: 409 })
     console.error("Failed to delete project configuration option", error)
     return NextResponse.json({ error: "Failed to delete option." }, { status: 500 })

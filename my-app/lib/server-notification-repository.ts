@@ -1,3 +1,4 @@
+import { eligibleNotification } from "@/lib/announcement-access-sql"
 import { getDb } from "@/lib/server-db"
 import { ensureBacklogSchema } from "@backend/repositories/tasks-repository"
 import { ensureProjectsSchema } from "@/lib/server-project-repository"
@@ -71,8 +72,9 @@ export async function createNotification(input: {
   message: string
   href?: string
   dedupeKey?: string | null
+  notifyActor?: boolean
 }) {
-  if (!input.recipientUserId || input.recipientUserId === input.actorUserId) return
+  if (!input.recipientUserId || (!input.notifyActor && input.recipientUserId === input.actorUserId)) return
   try {
     await ensureSchema()
     const queued = await getDb().query<{ notification_id: string }>(
@@ -153,17 +155,20 @@ async function createDueNotifications(userId: string) {
     `insert into notifications (
        recipient_user_id, project_id, backlog_item_id, type, title, message, href, dedupe_key, created_at
      )
-     select b.assignee_id, b.project_id, b.id,
+     select $1, b.project_id, b.id,
        case when b.due_date::date > (now() at time zone 'Asia/Manila')::date then 'task_due_soon' else 'task_due' end,
        case when b.due_date::date > (now() at time zone 'Asia/Manila')::date then 'Task due tomorrow' else 'Task due date reached' end,
        'Check the deadline for “' || b.title || '”.', '/dashboard/board?taskId=' || b.id::text,
-       case when b.due_date::date > (now() at time zone 'Asia/Manila')::date then 'task-due-soon:' else 'task-due:' end
-         || b.id::text || ':' || b.due_date::text,
+       reminder.key || ':' || $1,
        now()
      from backlog b
-     where b.assignee_id = $1 and b.due_date is not null
+     cross join lateral (select
+       case when b.due_date::date > (now() at time zone 'Asia/Manila')::date then 'task-due-soon:' else 'task-due:' end
+       || b.id::text || ':' || b.due_date::text as key) reminder
+     where $1 = any(b.assignee_ids) and b.due_date is not null
        and b.due_date::date <= (now() at time zone 'Asia/Manila')::date + 1
        and b.status <> 'completed' and b.is_archived = false and b.is_deleted = false
+       and not exists (select 1 from notifications n where n.recipient_user_id=$1 and n.dedupe_key=reminder.key)
      on conflict (dedupe_key) do nothing`,
     [userId]
   )
@@ -189,9 +194,9 @@ export async function listNotifications(userId: string, checkDueTasks = true) {
        n.is_read, n.created_at
      from notifications n
      left join users actor on actor.microsoft_user_id = n.actor_user_id
-     where n.recipient_user_id = $1 and n.dismissed_at is null and (
+     where n.recipient_user_id = $1 and n.dismissed_at is null and ${eligibleNotification} and (
        n.type = 'project_failed' or not n.is_read or n.id in (
-         select id from notifications where recipient_user_id=$1 and dismissed_at is null and is_read and type <> 'project_failed'
+         select n.id from notifications n where recipient_user_id=$1 and dismissed_at is null and is_read and type <> 'project_failed' and ${eligibleNotification}
          order by created_at desc,id desc limit 50
        )
      )
@@ -209,8 +214,9 @@ export async function listNotifications(userId: string, checkDueTasks = true) {
 
 export async function listPendingNotificationPopups(userId: string) {
   const { rows } = await getDb().query<{ id: string }>(`
-    select id from public.notifications
+    select id from public.notifications n
     where recipient_user_id=$1 and dismissed_at is null and not is_read and popup_shown_at is null
+      and ${eligibleNotification}
     order by created_at, id limit 12
   `, [userId])
   return rows.map(({ id }) => id)
@@ -219,16 +225,17 @@ export async function listPendingNotificationPopups(userId: string) {
 export async function claimNotificationPopups(userId: string, ids: string[]) {
   await ensureSchema()
   const { rows } = await getDb().query<{ id: string }>(`
-    update public.notifications set popup_shown_at=now()
+    update public.notifications n set popup_shown_at=now()
     where recipient_user_id=$1 and id=any($2::uuid[]) and dismissed_at is null and not is_read
-      and popup_shown_at is null returning id
+      and popup_shown_at is null and ${eligibleNotification} returning id
   `, [userId, ids])
   return rows.map(({ id }) => id)
 }
 
 export async function countUnreadNotifications(userId: string) {
   const { rows } = await getDb().query<{ count: number }>(
-    "select count(*)::int as count from notifications where recipient_user_id=$1 and dismissed_at is null and not is_read",
+    `select count(*)::int as count from notifications n
+     where recipient_user_id=$1 and dismissed_at is null and not is_read and ${eligibleNotification}`,
     [userId],
   )
   return rows[0].count
@@ -237,17 +244,18 @@ export async function countUnreadNotifications(userId: string) {
 export async function markNotificationRead(userId: string, id?: string) {
   await ensureSchema()
   await getDb().query(
-    id
-      ? `update notifications set is_read = true, read_at = now() where id = $1 and recipient_user_id = $2`
-      : `update notifications set is_read = true, read_at = now() where recipient_user_id = $1 and is_read = false`,
-    id ? [id, userId] : [userId]
+    `update notifications n set is_read = true, read_at = now()
+     where recipient_user_id = $1 and is_read = false and ${eligibleNotification}
+       and ($2::text is null or id::text = $2)`,
+    [userId, id ?? null]
   )
 }
 
 export async function deleteNotifications(userId: string, ids: string[]) {
   await ensureSchema()
   await getDb().query(
-    `update notifications set dismissed_at = now() where recipient_user_id = $1 and id::text = any($2::text[]) and dismissed_at is null`,
+    `update notifications n set dismissed_at = now() where recipient_user_id = $1 and id::text = any($2::text[])
+     and dismissed_at is null and ${eligibleNotification}`,
     [userId, ids]
   )
 }

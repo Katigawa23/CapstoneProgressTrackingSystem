@@ -1,5 +1,6 @@
 "use client"
 
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import Link from "next/link"
 import { useMemo, useRef, useState } from "react"
 import { ArrowUpRight } from "lucide-react"
@@ -38,7 +39,7 @@ export function CoordinatorRoadmapChart({ project, phaseStart, items, boardPath 
   const maxTasks = tickStep * 4
   const monthDate = (key: string) => new Date(key + "-01T00:00:00Z")
   const assigneeName = (task: RoadmapTask) =>
-    task.assigneeName || (task.assigneeId ? memberNames.get(task.assigneeId) ?? "Assigned member" : "Unassigned")
+    task.assigneeName || taskAssigneeIds(task).map((id) => memberNames.get(id) ?? "Assigned member").join(", ") || "Unassigned"
 
   return (
     <section className="min-w-0 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5" aria-labelledby="roadmap-progress-heading">

@@ -29,6 +29,7 @@ export type WorkItem = {
   description: string
   status: string
   checked: boolean
+  assigneeIds?: string[]
   assigneeId?: string | null
   priority?: "Low" | "Medium" | "High"
 }
@@ -56,14 +57,7 @@ export const statusOptions: StatusOption[] = [
   },
 ]
 
-export let assigneeOptions: AssigneeOption[] = [
-  {
-    id: "kerby",
-    name: "Kerby Bryan Morte (Assign to me)",
-    email: "kerbybryanm@gmail.com",
-    initials: "KM",
-  },
-]
+export let assigneeOptions: AssigneeOption[] = []
 
 export function buildAssigneeOptionId(name: string) {
   const normalizedName = name.trim().toLowerCase()
@@ -92,7 +86,7 @@ function buildAssigneeOption(
 
   return {
     id: isCurrentUser && currentUserId ? currentUserId : explicitId || buildAssigneeOptionId(trimmedName),
-    name: isCurrentUser ? "Assign to me" : trimmedName,
+    name: trimmedName,
     email: isCurrentUser ? currentUserEmail || undefined : undefined,
     initials: trimmedName
       .split(/\s+/)
@@ -156,7 +150,7 @@ export function createAssigneeOptionsFromProject(
         ? currentUserId
         : mappedId
 
-    if (!resolvedId) {
+    if (!resolvedId || resolvedId.startsWith("authorized-student:")) {
       return []
     }
 

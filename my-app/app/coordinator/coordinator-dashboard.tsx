@@ -1,5 +1,6 @@
 "use client"
 
+import { ProjectSyTerm } from "@/components/projects/project-sy-term"
 import { useCallback, useContext, useEffect, useState } from "react"
 import { OpenProjectCreationContext } from "@/app/(dashboard)/dashboard/layout-client"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -201,7 +202,8 @@ export function CoordinatorDashboard({ assignedPrograms, userId }: {
   const recentGroups = showFilteredCards ? [] : filteredGroups.slice(4)
   const bulkAction = phaseFilter === "capstone1" ? "end-capstone-1" : phaseFilter === "break" ? "start-capstone-2" : null
   function canComplete(group: DashboardProject) {
-    return !group.completedAt && (finalProjectType(group.projectType) === "Thesis" || phases[group.id]?.phase === "capstone2")
+    const type = finalProjectType(group.projectType)
+    return !group.completedAt && type !== null && (type !== "Capstone" || phases[group.id]?.phase === "capstone2")
   }
   const selectableGroups = bulkAction ? filteredGroups : visibleGroups.filter(canComplete)
   const selectedGroups = selectableGroups.filter(({ id }) => selected.includes(id))
@@ -430,6 +432,7 @@ export function CoordinatorDashboard({ assignedPrograms, userId }: {
                     <p className="text-xs text-slate-500 dark:text-slate-300">
                       {group.completedAt ? "Completed" : [group.groupTypeLabel, groupPhaseLabel(group.id)].filter(Boolean).join(" ? ") || group.projectType || "No group type"}
                     </p>
+                    <ProjectSyTerm term={group.syTerm} />
                     <div className="mt-auto flex items-center justify-end pt-3">
                       {[...group.advisers, ...group.members].slice(0, 4).map((person, personIndex) => (
                         <Avatar name={person} userId={personIndex < group.advisers.length ? (person === group.ownerName ? group.ownerUserId : undefined) : group.memberUserIds.length === group.members.length ? group.memberUserIds[personIndex - group.advisers.length] : undefined} key={`${group.id}-${person}-${personIndex}`} className={`size-7 border-2 border-white dark:border-[var(--card)] ${personIndex ? "-ml-2" : ""}`}>
@@ -468,6 +471,7 @@ export function CoordinatorDashboard({ assignedPrograms, userId }: {
                   <div className="min-w-0">
                     <p className="text-sm font-medium [overflow-wrap:anywhere]">{group.name}</p>
                     <p className="text-xs text-muted-foreground">{getGroupCode(group, index + 4)} - {group.completedAt ? "Completed" : [group.groupTypeLabel, groupPhaseLabel(group.id)].filter(Boolean).join(" ? ") || group.projectType}</p>
+                    <ProjectSyTerm term={group.syTerm} />
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">Created {new Date(group.createdAt).toLocaleDateString()}</p>

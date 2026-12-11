@@ -1,3 +1,4 @@
+import { parseTaskAssigneeIds, taskAssigneeIds } from "@/lib/task-assignees"
 import { isAssignedCoordinator } from "@/lib/server-coordinator-assignments"
 import { canAccessProject, canAccessTask } from "@/lib/server-project-access"
 import { revalidateTag } from "next/cache"
@@ -51,6 +52,7 @@ function toActiveBacklogItemResponse(item: Awaited<ReturnType<typeof listBacklog
     status: item.status,
     checked: item.checked,
     assigneeId: item.assigneeId,
+    assigneeIds: taskAssigneeIds(item),
     priority: item.priority,
     createdAt: item.createdAt,
     commentCount: item.commentCount,
@@ -136,12 +138,15 @@ export async function POST(request: Request) {
       startDate?: string | null
       dueDate?: string | null
       status?: string
+      assigneeIds?: unknown
       assigneeId?: string | null
       priority?: string
       chapterNumber?: number
       researchTarget?: unknown
       enableSurvey?: unknown
     }
+    const assigneeIds = parseTaskAssigneeIds(body)
+    if (!assigneeIds) return NextResponse.json({ error: "Select valid task assignees." }, { status: 400 })
 
     const title = typeof body.title === "string" ? body.title.trim() : ""
     if (typeof body.title === "string" && hasInvalidTaskTitleCharacters(body.title)) {
@@ -240,7 +245,7 @@ export async function POST(request: Request) {
       dueDate,
       status,
       checked: false,
-      assigneeId: body.assigneeId ?? null,
+      assigneeId: assigneeIds[0] ?? null, assigneeIds,
       priority,
       createdByName: user.name,
       researchTarget: typeof researchTarget === "number" ? researchTarget : undefined,
@@ -264,17 +269,17 @@ export async function POST(request: Request) {
     if (!requestedParentId && hasValidChapter) {
       await saveTaskChapter(createdItem.id, projectId, chapterNumber)
     }
-    if (createdItem.assigneeId) {
+    for (const assigneeId of taskAssigneeIds(createdItem)) {
       await createNotification({
-        recipientUserId: createdItem.assigneeId,
+        recipientUserId: assigneeId,
         actorUserId: user.id,
         projectId: createdItem.projectId,
         backlogItemId: createdItem.id,
-        type: "task_assigned",
+        type: "task_assigned", notifyActor: true,
         title: "New task assigned",
         message: `${user.name} assigned “${createdItem.title}” to you.`,
         href: `/dashboard/board?taskId=${encodeURIComponent(createdItem.id)}`,
-        dedupeKey: `task-assigned:${createdItem.id}:${createdItem.assigneeId}`,
+        dedupeKey: `task-assigned:${createdItem.id}:${assigneeId}`,
       })
     }
 
@@ -286,6 +291,9 @@ export async function POST(request: Request) {
       { status: 201 }
     )
   } catch (error) {
+    if (typeof error === "object" && error && "constraint" in error && error.constraint === "task_assignees_project_members") {
+      return NextResponse.json({ error: "Choose student members of this project." }, { status: 400 })
+    }
     if (error instanceof BacklogDateRangeError) {
       return NextResponse.json({ error: error.message }, { status: 400 })
     }

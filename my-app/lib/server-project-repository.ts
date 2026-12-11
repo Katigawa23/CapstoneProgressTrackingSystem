@@ -4,6 +4,8 @@ import path from "path"
 import type { PoolClient } from "pg"
 
 import { getPreferredStorageMode } from "@backend/config/storage-mode"
+import { ensureAnnouncementAssignmentSchema } from "@/lib/server-announcement-assignment-schema"
+import { ensureProjectTermAssignments } from "@/lib/server-project-configuration"
 import { getDb } from "@/lib/server-db"
 import {
   canUseLocalFileFallback,
@@ -37,6 +39,8 @@ type ProjectRecord = {
   program: string
   year_level: string
   sy_term: string
+  sy_term_id?: string | null
+  assigned_sy_term?: string | null
   project_type: string
   group_type_label?: string | null
   research_approach?: ResearchApproach | null
@@ -76,6 +80,7 @@ type CreateProjectInput = {
   program: string
   yearLevel: string
   syTerm: string
+  syTermId?: string
   projectType: string
   groupTypeLabel?: string
   researchApproach?: ResearchApproach
@@ -161,6 +166,7 @@ function normalizeRawProjectRecord(record: RawProjectRecord): ProjectRecord {
     is_starred: record.is_starred === true,
     program: typeof record.program === "string" ? record.program : "",
     year_level: typeof record.year_level === "string" ? record.year_level : "",
+    sy_term_id: record.sy_term_id,
     sy_term: typeof record.sy_term === "string" ? record.sy_term : "",
     project_type: typeof record.project_type === "string" ? record.project_type : "",
     group_type_label: typeof record.group_type_label === "string" ? record.group_type_label : null,
@@ -535,6 +541,8 @@ export async function ensureProjectsSchema() {
   }
 
   await schemaReady
+  await ensureProjectTermAssignments()
+  await ensureAnnouncementAssignmentSchema()
 }
 
 async function getStorageMode(): Promise<ProjectStorageMode> {
@@ -703,7 +711,8 @@ function mapRecord(record: ProjectRecord): DashboardProject {
     memberUserIds: record.member_user_ids,
     program: typeof record.program === "string" ? record.program : "",
     yearLevel: typeof record.year_level === "string" ? record.year_level : "",
-    syTerm: typeof record.sy_term === "string" ? record.sy_term : "",
+    syTermId: record.sy_term_id ?? undefined,
+    syTerm: record.assigned_sy_term === undefined ? record.sy_term : record.assigned_sy_term ?? "",
     projectType: typeof record.project_type === "string" ? record.project_type : "",
     groupTypeLabel: record.group_type_label ?? undefined,
     researchApproach: isResearchApproach(record.research_approach) ? record.research_approach : undefined,
@@ -728,6 +737,7 @@ function toRecord(project: DashboardProject, ownerUserId: string): ProjectRecord
     program: project.program,
     year_level: project.yearLevel,
     sy_term: project.syTerm,
+    sy_term_id: project.syTermId,
     project_type: project.projectType,
     group_type_label: project.groupTypeLabel,
     research_approach: project.researchApproach ?? null,
@@ -754,9 +764,10 @@ async function insertProjectRecord(record: ProjectRecord) {
        sy_term,
        project_type,
        group_type_label,
-       created_at
+       created_at,
+       sy_term_id
      )
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      on conflict (id) do nothing`,
     [
       record.id,
@@ -773,6 +784,7 @@ async function insertProjectRecord(record: ProjectRecord) {
       record.project_type,
       record.group_type_label ?? null,
       record.created_at,
+      record.sy_term_id ?? null,
     ]
   )
 }
@@ -790,6 +802,7 @@ function normalizeProject(input: CreateProjectInput): DashboardProject {
     memberUserIds: input.memberUserIds.filter(Boolean),
     program: input.program.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
     yearLevel: input.yearLevel.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
+    syTermId: input.syTermId,
     syTerm: input.syTerm.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
     projectType: input.projectType.trim().slice(0, PROJECT_METADATA_MAX_LENGTH),
     groupTypeLabel: input.groupTypeLabel,
@@ -828,12 +841,14 @@ export async function listProjects(ownerUserId: string) {
            (project_starred_preferences.project_id is not null) as is_starred,
            projects.program,
            projects.year_level,
-           projects.sy_term,
+           projects.sy_term, projects.sy_term_id,
+           term.label as assigned_sy_term,
            projects.project_type,
            projects.group_type_label,
            projects.research_approach,
            projects.created_at, projects.completed_at
          from projects
+         left join project_configuration_options term on term.id = projects.sy_term_id and term.category = 'sy_term'
          left join latest_logins owner_login
            on owner_login.microsoft_user_id = projects.owner_user_id
          left join lateral (
@@ -939,9 +954,10 @@ export async function listArchivedProjects(programs: string[]) {
     async () => {
       const result = await getDb().query<ProjectRecord>(
         `select
-           projects.*,
+           projects.*, term.label as assigned_sy_term,
            coalesce(archiver.name, archiver.email, projects.archived_by_user_id) as archived_by_name
          from projects
+         left join project_configuration_options term on term.id = projects.sy_term_id and term.category = 'sy_term'
          left join lateral (
            select name, email
            from users
@@ -1138,6 +1154,15 @@ export async function restoreArchivedProject(
   )
 }
 
+async function resolveProjectTerm(db: Pick<PoolClient, "query">, input: CreateProjectInput) {
+  const { rows: [term] } = await db.query<{ id: string; label: string }>(
+    "select id, label from project_configuration_options where category = 'sy_term' and (case when $1::text is not null then id::text = $1 else lower(label) = lower($2) end) for share",
+    [input.syTermId ?? null, input.syTerm.trim()],
+  )
+  if (!term) throw Object.assign(new Error("Select a configured SY Term."), { code: "INVALID_SY_TERM" })
+  return term
+}
+
 export async function createProject(input: CreateProjectInput, ownerUserId: string, requestId?: string) {
   return withProjectStore(
     async () => {
@@ -1245,6 +1270,11 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
           }
         }
 
+        stage = "resolve-academic-term"
+        const term = await resolveProjectTerm(client, input)
+        project.syTermId = term.id
+        project.syTerm = term.label
+
         stage = "insert-project"
         const result = await client.query<ProjectRecord>(
           `insert into projects (
@@ -1261,9 +1291,9 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
              sy_term,
              project_type,
              research_approach,
-             group_type_label
+             group_type_label, sy_term_id
            )
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
            returning
              id,
              owner_user_id,
@@ -1278,7 +1308,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
              sy_term,
              project_type,
              research_approach,
-             group_type_label,
+             group_type_label, sy_term_id,
              created_at`,
           [
             project.id,
@@ -1295,6 +1325,7 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
             project.projectType,
             project.researchApproach ?? null,
             project.groupTypeLabel ?? null,
+            term.id,
           ]
         )
 
@@ -1321,7 +1352,8 @@ export async function createProject(input: CreateProjectInput, ownerUserId: stri
     },
     async () => {
       if (input.studentProgram) throw new Error("Student selection requires database storage.")
-      const project = normalizeProject(input)
+      const term = await resolveProjectTerm(getDb(), input)
+      const project = normalizeProject({ ...input, syTerm: term.label, syTermId: term.id })
       const records = await readFileRecords()
       const normalizedProjectName = normalizeProjectNameForComparison(project.name)
 
@@ -1454,12 +1486,14 @@ export async function updateProjectStarred(
            (project_starred_preferences.project_id is not null) as is_starred,
            projects.program,
            projects.year_level,
-           projects.sy_term,
+           projects.sy_term, projects.sy_term_id,
+           term.label as assigned_sy_term,
            projects.project_type,
            projects.group_type_label,
            projects.research_approach,
            projects.created_at, projects.completed_at
          from projects
+         left join project_configuration_options term on term.id = projects.sy_term_id and term.category = 'sy_term'
          left join project_starred_preferences
            on project_starred_preferences.project_id = projects.id
           and project_starred_preferences.user_id = $2

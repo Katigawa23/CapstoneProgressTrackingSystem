@@ -1,3 +1,4 @@
+import { ensureBacklogSchema } from "@backend/repositories/tasks-repository"
 import { getDb } from "@/lib/server-db"
 
 let schemaReady: Promise<void> | null = null
@@ -63,6 +64,7 @@ function classifyFile(fileName: string, mimeType: string): "document" | "pdf" | 
 }
 
 export async function listCompletedChapterTasks(projectId: string): Promise<CompletedChapterTask[]> {
+  await ensureBacklogSchema()
   await ensureTaskChapterSchema()
   const result = await getDb().query<{
     task_id: string
@@ -83,7 +85,10 @@ export async function listCompletedChapterTasks(projectId: string): Promise<Comp
        uploader.name as uploader_name
      from backlog b
      inner join task_chapters tc on tc.task_id = b.id and tc.project_id = b.project_id
-     left join users assignee on assignee.microsoft_user_id = b.assignee_id
+     left join lateral (
+       select string_agg(u.name, ', ' order by u.name) as name
+       from task_assignees assigned join users u on u.microsoft_user_id=assigned.user_id where assigned.task_id=b.id
+     ) assignee on true
      left join attachments a on a.backlog_item_id = b.id
        and a.attachment_type = 'file' and a.is_archived = false and a.is_deleted = false
      left join users uploader on uploader.microsoft_user_id = a.uploaded_by_user_id

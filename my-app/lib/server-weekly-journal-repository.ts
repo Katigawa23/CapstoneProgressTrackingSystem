@@ -1,3 +1,4 @@
+import { ensureBacklogSchema } from "@backend/repositories/tasks-repository"
 import type { PoolClient } from "pg"
 import { journalCalendar, type CapstoneSchedule } from "@/lib/capstone-calendar"
 import { getDb } from "@/lib/server-db"
@@ -162,10 +163,14 @@ export async function listWeeklyJournalAutoSummaries(projectId: string, schedule
   const today = Date.now()
   const calendar = journalCalendar(projectResult.rows[0].created_at, schedule, today)
   const weekOf = (value: string | null) => value ? calendar.weekAt(new Date(value).getTime()) : 1
+  await ensureBacklogSchema()
   await ensureWeeklyJournalSchema()
   const [tasksResult, commentsResult, attachmentsResult, linksResult, eventsResult, researchEvents] = await Promise.all([
-    getDb().query(`select b.*, coalesce(u.name, b.assignee_id, 'Unassigned') as assignee_name
-      from backlog b left join users u on u.microsoft_user_id = b.assignee_id
+    getDb().query(`select b.*, coalesce(assigned.names, 'Unassigned') as assignee_name, assigned.members as assignee_names
+      from backlog b left join lateral (
+        select string_agg(u.name, ', ' order by u.name) as names, array_agg(u.name order by u.name) as members
+        from task_assignees a join users u on u.microsoft_user_id=a.user_id where a.task_id=b.id
+      ) assigned on true
       where b.project_id = $1 and b.is_deleted = false`, [projectId]),
     getDb().query(`select c.created_at, c.author, c.body, b.title
       from comments c join backlog b on b.id = c.backlog_item_id
@@ -180,10 +185,20 @@ export async function listWeeklyJournalAutoSummaries(projectId: string, schedule
       left join users u on u.microsoft_user_id = w.uploaded_by_user_id
       where b.project_id = $1 and w.is_archived = false and w.is_deleted = false`, [projectId]),
     getDb().query(`select e.event_type, e.old_value, e.new_value, e.occurred_at,
-      b.id as task_id, b.title, b.parent_id, coalesce(u.name, b.assignee_id, 'Unassigned') as assignee_name
+      b.id as task_id, b.title, b.parent_id, coalesce(assigned.names, 'Unassigned') as assignee_name, assigned.members as assignee_names
       from task_activity_events e join backlog b on b.id = e.backlog_item_id
-      left join users u on u.microsoft_user_id = b.assignee_id
-      where e.project_id = $1 order by e.occurred_at`, [projectId]),
+      left join lateral (
+        select string_agg(u.name, ', ' order by u.name) as names, array_agg(u.name order by u.name) as members
+        from task_assignees a join users u on u.microsoft_user_id=a.user_id where a.task_id=b.id
+      ) assigned on true
+      where e.project_id = $1 and e.event_type <> 'assignee'
+      union all
+      select 'assignment_' || change.action, coalesce(actor.name, change.actor_id),
+        coalesce(member.name, change.user_id), change.occurred_at, b.id, b.title, b.parent_id, null, null
+      from task_assignment_activity change join backlog b on b.id=change.task_id
+      left join users actor on actor.microsoft_user_id=change.actor_id
+      left join users member on member.microsoft_user_id=change.user_id
+      where b.project_id=$1 order by occurred_at`, [projectId]),
     listResearchProgressEvents(projectId),
   ])
   type SummaryTextKey = "weeklyObjectives" | "workCompleted" | "memberContributions" |
@@ -207,6 +222,7 @@ export async function listWeeklyJournalAutoSummaries(projectId: string, schedule
 
   const statusEvents = eventsResult.rows.filter((event) => event.event_type === "status")
   const tasksWithStatusEvents = new Set(statusEvents.map((event) => event.task_id))
+  const tasksWithAssignmentEvents = new Set(eventsResult.rows.filter((event) => event.event_type === "assignment_added").map((event) => event.task_id))
   const tasksWithCompletionEvents = new Set(statusEvents.filter((event) => event.new_value === "completed").map((event) => event.task_id))
   for (const row of tasksResult.rows) {
     const createdWeek = weekOf(row.created_at)
@@ -216,7 +232,11 @@ export async function listWeeklyJournalAutoSummaries(projectId: string, schedule
         getWeek(createdWeek).weeklyObjectives.push(`${row.title} — ${row.priority} priority, due ${row.due_date ? formatEventDate(row.due_date) : "not set"}`)
       }
       getWeek(createdWeek).actionsTaken.push(`Task created: ${row.title} — ${formatEventDate(row.created_at)}`)
-      if (row.assignee_id) getWeek(createdWeek).memberContributions.push(`${row.assignee_name}: assigned to ${row.title}`)
+      if (!tasksWithAssignmentEvents.has(row.id)) {
+        for (const name of row.assignee_names ?? (row.assignee_id ? [row.assignee_name] : [])) {
+          getWeek(createdWeek).memberContributions.push(`${name}: assigned to ${row.title}`)
+        }
+      }
     }
     if (dueWeek !== null && row.status === "completed" && !tasksWithCompletionEvents.has(row.id)) {
       getWeek(dueWeek).workCompleted.push(`${row.title} — ${row.assignee_name}`)
@@ -225,7 +245,7 @@ export async function listWeeklyJournalAutoSummaries(projectId: string, schedule
     if (currentWeek !== null && row.status === "revision" && !tasksWithStatusEvents.has(row.id)) {
       getWeek(currentWeek).challenges.push(`Revision required: ${row.title}`)
       getWeek(currentWeek).revisionTasks.set(row.id, { title: row.title })
-      if (row.assignee_id) getWeek(currentWeek).memberContributions.push(`${row.assignee_name}: working on revision for ${row.title}`)
+      for (const name of row.assignee_names ?? (row.assignee_id ? [row.assignee_name] : [])) getWeek(currentWeek).memberContributions.push(`${name}: working on revision for ${row.title}`)
     }
     if (currentWeek !== null && row.due_date && new Date(row.due_date).getTime() < today && row.status !== "completed") {
       getWeek(currentWeek).challenges.push(`Delayed task: ${row.title}`)
@@ -237,14 +257,19 @@ export async function listWeeklyJournalAutoSummaries(projectId: string, schedule
     if (week === null) continue
     const when = formatEventDate(row.occurred_at)
     if (row.event_type === "status" && row.new_value === "completed") {
-      getWeek(week).workCompleted.push(`${row.title} — completed by ${row.assignee_name}, ${when}`)
+      getWeek(week).workCompleted.push(`${row.title} — completed ${when} · Assignees: ${row.assignee_name}`)
       if (!row.parent_id) getWeek(week).completedTasks.push(`${row.title} (${when})`)
     } else if (row.event_type === "status" && row.new_value === "revision") {
       getWeek(week).challenges.push(`Revision required: ${row.title} — ${when}`)
       getWeek(week).revisionTasks.set(row.task_id, { title: row.title, when })
-      getWeek(week).memberContributions.push(`${row.assignee_name}: assigned to revise ${row.title}`)
+      for (const name of row.assignee_names ?? (row.assignee_name ? [row.assignee_name] : [])) getWeek(week).memberContributions.push(`${name}: assigned to revise ${row.title}`)
     } else if (row.event_type === "assignee") {
       getWeek(week).actionsTaken.push(`${row.title} was reassigned to ${row.assignee_name} — ${when}`)
+    } else if (row.event_type === "assignment_added") {
+      getWeek(week).memberContributions.push(`${row.new_value}: assigned to ${row.title}`)
+      if (row.old_value) getWeek(week).actionsTaken.push(`${row.old_value} assigned ${row.new_value} to ${row.title} — ${when}`)
+    } else if (row.event_type === "assignment_removed") {
+      getWeek(week).actionsTaken.push(`${row.old_value ?? "A member"} removed ${row.new_value} from ${row.title} — ${when}`)
     } else if (row.event_type === "priority") {
       getWeek(week).actionsTaken.push(`${row.title} priority changed to ${row.new_value} — ${when}`)
     }

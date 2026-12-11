@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { requireAuthenticatedUser } from "@/lib/server-auth"
 import { deleteNotifications, markNotificationRead } from "@/lib/server-notification-repository"
 import { getNotificationSnapshot } from "@/lib/server-notification-state"
+import { ensureAnnouncementAccessSchema } from "@/lib/server-announcements"
 
 export async function GET() {
   try {
@@ -18,6 +19,7 @@ export async function PATCH(request: Request) {
   try {
     const user = await requireAuthenticatedUser()
     const body = await request.json().catch(() => ({})) as { id?: string }
+    await ensureAnnouncementAccessSchema()
     await markNotificationRead(user.id, body.id)
     return NextResponse.json({ success: true })
   } catch (error) {
@@ -36,6 +38,7 @@ export async function DELETE(request: Request) {
         !ids.every((id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id))) {
       return NextResponse.json({ error: "Select valid notifications." }, { status: 400 })
     }
+    await ensureAnnouncementAccessSchema()
     await deleteNotifications(user.id, ids)
     return NextResponse.json({ success: true })
   } catch (error) {

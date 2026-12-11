@@ -56,12 +56,18 @@ export async function GET(
       return NextResponse.redirect(new URL(asset.fileUrl, request.url))
     }
 
-    const fileBody = asset.fileData.buffer.slice(
-      asset.fileData.byteOffset,
-      asset.fileData.byteOffset + asset.fileData.byteLength
-    )
+    const data = asset.fileData
+    let offset = 0
+    const fileBody = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = data.subarray(offset, offset + 256 * 1024)
+        controller.enqueue(chunk)
+        offset += chunk.length
+        if (offset >= data.length) controller.close()
+      },
+    })
 
-    return new NextResponse(fileBody as BodyInit, {
+    return new NextResponse(fileBody, {
       headers: {
         "Content-Type": asset.fileType || "application/octet-stream",
         "Content-Length": String(asset.fileSize),

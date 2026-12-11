@@ -1,5 +1,6 @@
 "use client"
 
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import { DelayedLoading } from "@/components/ui/delayed-loading"
 
 import { fetchWorkspaceItems, fetchWorkspaceTaskMutation, subscribeWorkspaceTasks } from "@/lib/workspace-task-data"
@@ -99,7 +100,7 @@ function areTodoListsEqual(left: TodoItem[], right: TodoItem[]) {
       leftTodo.title === rightTodo.title &&
       leftTodo.description === rightTodo.description &&
       leftTodo.assignee === rightTodo.assignee &&
-      leftTodo.assigneeId === rightTodo.assigneeId &&
+      taskAssigneeIds(leftTodo).join(",") === taskAssigneeIds(rightTodo).join(",") &&
       leftTodo.startDate === rightTodo.startDate &&
       leftTodo.deadline === rightTodo.deadline &&
       leftTodo.status === rightTodo.status &&
@@ -146,7 +147,7 @@ export function DashboardBoardPageClient({
   const [createStartDate, setCreateStartDate] = React.useState<Date | undefined>()
   const [createDueDate, setCreateDueDate] = React.useState<Date | undefined>()
   const [createDescription, setCreateDescription] = React.useState("")
-  const [createAssigneeId, setCreateAssigneeId] = React.useState<string | null>(null)
+  const [createAssigneeIds, setCreateAssigneeIds] = React.useState<string[]>([])
   const [createPriority, setCreatePriority] =
     React.useState<"Low" | "Medium" | "High">("Medium")
   const [createChapterNumber, setCreateChapterNumber] = React.useState<number | null>(null)
@@ -179,6 +180,7 @@ export function DashboardBoardPageClient({
     [initialProjects, selectedProjectId]
   )
   const canEditTaskAssignee = React.useMemo(() => {
+    if (canChangeTaskState && selectedProject && currentUser?.role === "student") return true
     if (!canChangeTaskState || currentUser?.role !== "faculty" || !selectedProject) {
       return false
     }
@@ -347,7 +349,7 @@ export function DashboardBoardPageClient({
         typeof payload.status !== "string" &&
         typeof payload.checked !== "boolean" &&
         typeof payload.orderIndex !== "number" &&
-        !("assigneeId" in payload)
+        !("assigneeId" in payload) && !("assigneeIds" in payload)
       ) {
         return
       }
@@ -363,10 +365,10 @@ export function DashboardBoardPageClient({
           todo.id === payload.itemId
             ? {
                 ...todo,
-                ...("assigneeId" in payload
+                ...("assigneeId" in payload || "assigneeIds" in payload
                   ? {
-                      assigneeId: payload.assigneeId ?? null,
-                      assignee: getAssigneeOption(payload.assigneeId ?? null)?.name ?? "",
+                      assigneeId: taskAssigneeIds(payload)[0] ?? null, assigneeIds: taskAssigneeIds(payload),
+                      assignee: taskAssigneeIds(payload).map((id) => getAssigneeOption(id)?.name).filter(Boolean).join(", "),
                     }
                   : {}),
                 ...(typeof payload.status === "string"
@@ -678,15 +680,16 @@ export function DashboardBoardPageClient({
   )
 
   const handleAssigneeChange = React.useCallback(
-    async (todoId: string, assigneeId: string | null) => {
+    async (todoId: string, assigneeIds: string[]) => {
       if (!canEditTaskAssignee) {
         return
       }
 
       const currentTodo = todos.find((todo) => todo.id === todoId)
-      const nextAssignee = getAssigneeOption(assigneeId)
+      const assigneeId = assigneeIds[0] ?? null
+      const nextAssigneeName = assigneeIds.map((id) => getAssigneeOption(id)?.name).filter(Boolean).join(", ")
 
-      if (!currentTodo || isTaskCompletionLocked(currentTodo, todos) || currentTodo.assigneeId === assigneeId) {
+      if (!currentTodo || isTaskCompletionLocked(currentTodo, todos) || taskAssigneeIds(currentTodo).join(",") === assigneeIds.join(",")) {
         return
       }
 
@@ -695,13 +698,13 @@ export function DashboardBoardPageClient({
           todo.id === todoId
             ? {
                 ...todo,
-                assigneeId,
-                assignee: nextAssignee?.name ?? "",
+                assigneeId, assigneeIds,
+                assignee: nextAssigneeName,
               }
             : todo
         )
       )
-      broadcastDashboardActivitySync({ itemId: todoId, assigneeId })
+      broadcastDashboardActivitySync({ itemId: todoId, assigneeIds })
 
       try {
         const response = await fetchWorkspaceTaskMutation(`/api/backlog-items/${todoId}`, {
@@ -710,8 +713,7 @@ export function DashboardBoardPageClient({
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            assigneeId,
-            parentId: currentTodo.parentId ?? null,
+            assigneeIds,
           }),
         })
 
@@ -726,7 +728,7 @@ export function DashboardBoardPageClient({
             todo.id === todoId
               ? {
                   ...todo,
-                  assigneeId: currentTodo.assigneeId ?? null,
+                  assigneeId: currentTodo.assigneeId ?? null, assigneeIds: taskAssigneeIds(currentTodo),
                   assignee: currentTodo.assignee,
                 }
               : todo
@@ -734,7 +736,7 @@ export function DashboardBoardPageClient({
         )
         broadcastDashboardActivitySync({
           itemId: todoId,
-          assigneeId: currentTodo.assigneeId ?? null,
+          assigneeId: currentTodo.assigneeId ?? null, assigneeIds: taskAssigneeIds(currentTodo),
         })
       }
     },
@@ -850,7 +852,7 @@ export function DashboardBoardPageClient({
     setCreateStartDate(undefined)
     setCreateDueDate(undefined)
     setCreateDescription("")
-    setCreateAssigneeId(null)
+    setCreateAssigneeIds([])
     setCreatePriority("Medium")
     setCreateChapterNumber(null)
   }
@@ -894,7 +896,7 @@ export function DashboardBoardPageClient({
           startDate: createStartDate ? getLocalDateString(createStartDate) : null,
           dueDate: createDueDate ? getLocalDateString(createDueDate) : null,
           status: "todo",
-          assigneeId: createAssigneeId,
+          assigneeIds: createAssigneeIds,
           priority: createPriority,
           chapterNumber: workflow?.requiresChapter === false ? undefined : createChapterNumber,
           enableSurvey: setupSurvey || undefined,
@@ -1153,7 +1155,7 @@ export function DashboardBoardPageClient({
             title: data.item.title,
             description: data.item.description,
             assignee: "",
-            assigneeId: data.item.assigneeId ?? null,
+            assigneeId: data.item.assigneeId ?? null, assigneeIds: taskAssigneeIds(data.item),
             startDate: data.item.startDate ?? "",
             deadline: data.item.dueDate ?? "",
             status: isDashboardColumn(data.item.status)
@@ -1196,7 +1198,7 @@ export function DashboardBoardPageClient({
 
       if (
         filterValue === "assignee" &&
-        (!todo.assigneeId || !currentUserAssigneeIds.has(todo.assigneeId))
+        !taskAssigneeIds(todo).some((id) => currentUserAssigneeIds.has(id))
       ) {
         return false
       }
@@ -1301,7 +1303,7 @@ export function DashboardBoardPageClient({
             canManageOtherProjectResources={canManageProjectResources}
             canSubmitTaskResources={currentUser?.role === "student"}
             canCreateSubtasks={
-              canEditTaskAssignee && !isCoordinatorBoard
+              canEditTaskAssignee && !isCoordinatorBoard && currentUser?.role === "faculty"
             }
             isDragDisabled={
               !canChangeTaskState ||
@@ -1336,7 +1338,7 @@ export function DashboardBoardPageClient({
         startDate={createStartDate}
         dueDate={createDueDate}
         description={createDescription}
-        assigneeId={createAssigneeId}
+        assigneeIds={createAssigneeIds}
         priority={createPriority}
         chapterNumber={createChapterNumber}
         requiresChapter={workflow?.requiresChapter}
@@ -1349,7 +1351,7 @@ export function DashboardBoardPageClient({
         onStartDateChange={setCreateStartDate}
         onDueDateChange={setCreateDueDate}
         onDescriptionChange={setCreateDescription}
-        onAssigneeChange={setCreateAssigneeId}
+        onAssigneeChange={setCreateAssigneeIds}
         onPriorityChange={setCreatePriority}
         onChapterChange={setCreateChapterNumber}
         isSubmitting={isCreatingTask}

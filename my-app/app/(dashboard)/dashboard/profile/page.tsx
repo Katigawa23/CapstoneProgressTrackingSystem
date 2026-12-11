@@ -1,3 +1,4 @@
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import { getMicrosoftProfilePhoto } from "@backend/repositories/users-repository"
 import Link from "next/link"
 import { redirect } from "next/navigation"
@@ -65,7 +66,7 @@ export default async function ProfilePage({ searchParams }: {
   const studentProfile = user.role === "student" ? await getAuthorizedStudentAcademicDetails(user.id) : null
   const isCoordinator = user.id === "tester-coordinator"
   const isAdviser = user.role === "faculty"
-  const assignedTasks = items.filter((item) => item.assigneeId === user.id && !item.archived && !item.deleted)
+  const assignedTasks = items.filter((item) => taskAssigneeIds(item).includes(user.id) && !item.archived && !item.deleted)
   const completed = assignedTasks.filter((item) => item.status === "completed").length
   const inProgress = assignedTasks.filter((item) => item.status === "inprogress" || item.status === "inreview").length
   const now = getTrustedNowMs()

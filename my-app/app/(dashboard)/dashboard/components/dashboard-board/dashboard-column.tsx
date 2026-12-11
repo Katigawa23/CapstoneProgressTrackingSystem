@@ -19,7 +19,7 @@ type DashboardColumnProps = {
   isDragDisabled?: boolean
   isDropDisabled?: boolean
   onStatusChange: (todoId: string, nextStatus: TodoItem["status"]) => void
-  onAssigneeChange: (todoId: string, assigneeId: string | null) => void
+  onAssigneeChange: (todoId: string, assigneeId: string[]) => void
   onOpenTask: (todo: TodoItem, target?: OpenTaskTarget) => void
   onArchiveTask: (todo: TodoItem) => void | Promise<void>
   className?: string

@@ -1,5 +1,6 @@
 "use client"
 
+import { ProjectSyTerm } from "@/components/projects/project-sy-term"
 import { useCoordinatorMode } from "@/lib/role-context"
 import * as React from "react"
 import { Search } from "lucide-react"
@@ -323,6 +324,7 @@ export default function DashboardProjectsPage() {
                             <ProjectMonogram name={project.name} seed={project.id} />
                             <div className="font-display text-[13px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
                               {project.name}
+                              <ProjectSyTerm term={project.syTerm} />
                             </div>
                           </div>
                         </td>

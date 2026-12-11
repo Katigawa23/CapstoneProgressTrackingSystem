@@ -7,6 +7,7 @@ const DASHBOARD_ACTIVITY_SYNC_STORAGE_KEY = "tracksphere-dashboard-activity-sync
 
 export type DashboardActivitySyncPayload = {
   itemId: string
+  assigneeIds?: string[]
   assigneeId?: string | null
   checked?: boolean
   detailsChanged?: boolean
@@ -27,6 +28,7 @@ function isPayload(value: unknown): value is DashboardActivitySyncPayload {
 
   return (
     typeof candidate.itemId === "string" &&
+    (!("assigneeIds" in candidate) || (Array.isArray(candidate.assigneeIds) && candidate.assigneeIds.every((id) => typeof id === "string"))) &&
     (
       !("assigneeId" in candidate) ||
       typeof candidate.assigneeId === "string" ||
