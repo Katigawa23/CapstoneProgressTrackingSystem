@@ -1593,7 +1593,7 @@ export async function createBacklogItem(
           $9,
           $10,
           $11,
-          ${input.researchTarget === undefined ? 14 : 15},
+          $14::text[],
           $12
         from next_sequence, next_order, projects
         where projects.id = $2
@@ -1622,7 +1622,7 @@ export async function createBacklogItem(
         )
         ${input.researchTarget === undefined ? "" : `, initialized_progress as (
           insert into task_research_progress (task_id, target, completed, recorded_by)
-          select id, $14, 0, $4 from created
+          select id, $15, 0, $4 from created
         )`}
         select * from created`,
         [
@@ -1639,8 +1639,8 @@ export async function createBacklogItem(
           input.assigneeId,
           input.priority ?? "Medium",
           ownerUserId,
-          ...(input.researchTarget === undefined ? [] : [input.researchTarget]),
           taskAssigneeIds(input),
+          ...(input.researchTarget === undefined ? [] : [input.researchTarget]),
         ]
       )
 
@@ -1873,9 +1873,9 @@ export async function updateBacklogItem(
       }
 
       if ("assigneeIds" in input || "assigneeId" in input) {
-        fields.push(`assignee_ids = ${fields.length + 1}`)
+        fields.push(`assignee_ids = $${fields.length + 1}::text[]`)
         values.push(taskAssigneeIds(input))
-        fields.push(`assignment_changed_by = ${fields.length + 1}`)
+        fields.push(`assignment_changed_by = $${fields.length + 1}`)
         values.push(ownerUserId)
       }
 

@@ -86,7 +86,7 @@ const groupItems: NavItem[] = [
 
 const announcementsItem: NavItem = { title: "Announcements", href: "/dashboard/announcements", icon: Megaphone }
 
-function NavList({ items }: { items: NavItem[] }) {
+function NavList({ items, alphabetical = true }: { items: NavItem[]; alphabetical?: boolean }) {
   const unreadAnnouncements = useNotificationCenter()?.snapshot?.unreadAnnouncementIds.length ?? 0
   const workspace = React.useContext(WorkspaceTabsContext)
   const pathname = usePathname()
@@ -98,9 +98,11 @@ function NavList({ items }: { items: NavItem[] }) {
     }
   }
 
+  const orderedItems = alphabetical ? [...items].sort((a, b) => a.title.localeCompare(b.title, "en")) : items
+
   return (
     <SidebarMenu>
-      {[...items].sort((a, b) => a.title.localeCompare(b.title, "en")).map((item) => {
+      {orderedItems.map((item) => {
         const active = !item.external && pathname === item.href.split("?")[0]
         const hasActiveChild =
           item.children?.some((child) => pathname === child.href || pathname.startsWith(`${child.href}/`)) ?? false
@@ -507,7 +509,7 @@ export function AppSidebar({
                   Project
                 </SidebarGroupLabel>
                 <SidebarGroupContent>
-                  <NavList items={visibleProjectItems} />
+                  <NavList items={visibleProjectItems} alphabetical={false} />
                 </SidebarGroupContent>
               </SidebarGroup>
 
