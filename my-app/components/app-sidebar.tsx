@@ -287,7 +287,6 @@ export function AppSidebar({
     memberOptionsLoading,
     projectProgram,
     projectSyTerm,
-    projectSyTermOther,
     projectTitle,
     projectType,
     projectTypeOther,
@@ -300,7 +299,6 @@ export function AppSidebar({
     setAdviserSearch,
     setProjectProgram,
     setProjectSyTerm,
-    setProjectSyTermOther,
     setProjectType,
     setProjectTypeOther,
     setProjectYearLevel,
@@ -378,7 +376,6 @@ export function AppSidebar({
         onCancelStudentTransfer={cancelStudentTransfer}
         onProjectProgramChange={setProjectProgram}
         onProjectSyTermChange={setProjectSyTerm}
-        onProjectSyTermOtherChange={setProjectSyTermOther}
         onProjectTitleChange={handleProjectTitleChange}
         onProjectTypeChange={setProjectType}
         onProjectTypeOtherChange={setProjectTypeOther}
@@ -387,7 +384,6 @@ export function AppSidebar({
         isSubmitting={isCreatingProject}
         projectProgram={projectProgram}
         projectSyTerm={projectSyTerm}
-        projectSyTermOther={projectSyTermOther}
         projectTitle={projectTitle}
         projectType={projectType}
         projectTypeOther={projectTypeOther}

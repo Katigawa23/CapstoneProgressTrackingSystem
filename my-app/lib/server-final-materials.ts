@@ -17,7 +17,7 @@ async function ensureSchema() {
     create table if not exists project_final_materials (
       project_id uuid primary key references projects(id) on delete cascade,
       title text not null,
-      type text not null check (type in ('Thesis','Capstone')),
+      type text not null constraint project_final_materials_type_nonempty check (btrim(type) <> ''),
       student_ids text[] not null,
       members text[] not null,
       advisers text[] not null,
@@ -33,6 +33,18 @@ async function ensureSchema() {
     alter table project_final_materials
       add column if not exists keywords text[] not null default '{}',
       add column if not exists abstract text;
+    do $$
+    begin
+      if exists (
+        select 1 from pg_constraint
+        where conrelid = 'project_final_materials'::regclass
+          and conname = 'project_final_materials_type_check'
+      ) then
+        alter table project_final_materials
+          drop constraint project_final_materials_type_check,
+          add constraint project_final_materials_type_nonempty check (btrim(type) <> '');
+      end if;
+    end $$;
     alter table project_final_materials enable row level security;
     create index if not exists project_final_materials_published on project_final_materials (title) where status='published';
   `).catch((error) => {
@@ -52,7 +64,7 @@ const coordinatorScope = `(lower(p.program) = any($2::text[])
   or ($1='tester-coordinator' and cardinality($2::text[])=0 and p.owner_user_id=$1))`
 const publishedScope = "m.status='published' and p.repository_published_at is not null"
 
-const fields = `p.id, p.project_name as title, m.type,
+const fields = `p.id, p.project_name as title, m.type, p.group_type_label as "groupTypeLabel", term.label as "syTerm",
   extract(year from p.completed_at at time zone 'Asia/Manila')::integer as year,
   m.members, m.advisers, m.status, m.keywords, m.abstract, m.system_url as "systemUrl"`
 
@@ -68,6 +80,7 @@ export async function listFinalProjects(actor: Actor, view: "published" | "own" 
   const { rows } = await getDb().query<Row>(`
     select ${fields}, ${view === "published" ? 'null as remarks, null as revision' : 'm.remarks, m.revision'}
     from project_final_materials m join projects p on p.id=m.project_id
+    left join project_configuration_options term on term.id = p.sy_term_id and term.category = 'sy_term'
     where p.completed_at is not null and ${scope} order by p.completed_at desc, p.project_name
   `, params)
   return rows.map((row): FinalProject => ({ ...row, status: row.status ?? "missing" }))
@@ -83,10 +96,10 @@ export async function completeFinalProject(id: string, actor: Actor) {
   if (actor.role !== "faculty") throw new FinalMaterialsError("Only the assigned coordinator can complete this group.", 403)
   const completed = await withProjectJournalLock(id, async ({ client, project, schedule }) => {
     const type = finalProjectType(project.projectType)
-    if (!type) throw new FinalMaterialsError("Only Thesis and Capstone groups can be completed.")
+    if (!type) throw new FinalMaterialsError("This group has no project type.")
     const { rowCount } = await client.query(`
       update projects p set completed_at=clock_timestamp()
-      where p.id=$3 and p.completed_at is null and ${coordinatorScope}
+      where p.id=$3 and p.completed_at is null and not p.is_archived and ${coordinatorScope}
       returning p.id
     `, [actor.id, programs, id])
     if (!rowCount) throw new FinalMaterialsError("This group is already completed or outside your assigned program.", 409)

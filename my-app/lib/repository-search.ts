@@ -21,13 +21,13 @@ function matches(term: string, word: string) {
 }
 
 export function searchRepository<T extends {
-  title: string; type: string; keywords?: string[]; abstract?: string | null
+  title: string; type: string; groupTypeLabel?: string | null; keywords?: string[]; abstract?: string | null
 }>(projects: T[], query: string, type: string) {
   const phrase = words(query).join(" ")
   const terms = [...new Set(words(query).filter((word) => !commonWords.has(word)))].slice(0, 24)
-  const results = projects.filter((project) => !type || project.type === type).map((project) => {
+  const results = projects.filter((project) => !type || project.type === type || project.groupTypeLabel === type).map((project) => {
     const title = words(project.title)
-    const keywords = words([project.type, ...(project.keywords ?? [])].join(" "))
+    const keywords = words([project.type, project.groupTypeLabel, ...(project.keywords ?? [])].join(" "))
     const abstract = project.abstract ?? ""
     const abstractWords = words(abstract)
     const titleHits = terms.filter((term) => title.some((word) => matches(term, word))).length

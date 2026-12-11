@@ -1,5 +1,7 @@
 "use client"
 
+import { broadcastDashboardActivitySync } from "@/lib/dashboard-activity-sync"
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import { DelayedLoading } from "@/components/ui/delayed-loading"
 
 import { WorkspaceTabActive } from "@/components/projects/workspace-tabs"
@@ -134,7 +136,7 @@ function mapApiItems(items: BacklogApiItem[], projectCode: string): WorkItem[] {
       surveyEnabled: item.surveyEnabled,
       surveys: item.surveys,
       checked: item.checked,
-      assigneeId: item.assigneeId ?? null,
+      assigneeId: item.assigneeId ?? null, assigneeIds: taskAssigneeIds(item),
       priority: item.priority ?? "Medium",
     }
   })
@@ -174,7 +176,7 @@ export function BacklogPageClient({
   const [startDate, setStartDate] = React.useState<Date | undefined>()
   const [dueDate, setDueDate] = React.useState<Date | undefined>()
   const [description, setDescription] = React.useState("")
-  const [assigneeId, setAssigneeId] = React.useState<string | null>(null)
+  const [assigneeIds, setAssigneeIds] = React.useState<string[]>([])
   const [priority, setPriority] =
     React.useState<"Low" | "Medium" | "High">("Medium")
   const [chapterNumber, setChapterNumber] = React.useState<number | null>(null)
@@ -221,8 +223,11 @@ export function BacklogPageClient({
     )
   }, [activeProject, currentUser, taskReadOnly])
 
+  const canEditAssignments = canEditTaskFields || (!taskReadOnly && currentUser?.role === "student")
+
   const [editOpen, setEditOpen] = React.useState(false)
   const [editingItemId, setEditingItemId] = React.useState<string | null>(null)
+  const [editAssigneeIds, setEditAssigneeIds] = React.useState<string[]>([])
   const [editTitle, setEditTitle] = React.useState("")
   const [editDescription, setEditDescription] = React.useState("")
   const [editStartDate, setEditStartDate] = React.useState<Date | undefined>()
@@ -393,7 +398,7 @@ export function BacklogPageClient({
     setStartDate(undefined)
     setDueDate(undefined)
     setDescription("")
-    setAssigneeId(null)
+    setAssigneeIds([])
     setPriority("Medium")
     setChapterNumber(null)
   }
@@ -437,7 +442,7 @@ export function BacklogPageClient({
           description: description.trim(),
           startDate: startDate ? getLocalDateString(startDate) : null,
           dueDate: dueDate ? getLocalDateString(dueDate) : null,
-          assigneeId,
+          assigneeIds,
           priority,
           chapterNumber: workflow?.requiresChapter === false ? undefined : chapterNumber,
           enableSurvey: setupSurvey || undefined,
@@ -526,8 +531,8 @@ export function BacklogPageClient({
     }
   }
 
-  const updateItemAssignee = async (id: string, assigneeId: string | null) => {
-    if (!canEditTaskFields) {
+  const updateItemAssignee = async (id: string, assigneeIds: string[]) => {
+    if (!canEditAssignments) {
       return
     }
 
@@ -538,7 +543,7 @@ export function BacklogPageClient({
     }
 
     setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, assigneeId } : item))
+      prev.map((item) => (item.id === id ? { ...item, assigneeId: assigneeIds[0] ?? null, assigneeIds } : item))
     )
 
     try {
@@ -548,8 +553,7 @@ export function BacklogPageClient({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          assigneeId,
-          parentId: currentItem.parentId ?? null,
+          assigneeIds,
         }),
       })
 
@@ -557,7 +561,9 @@ export function BacklogPageClient({
         const data = (await response.json().catch(() => null)) as { error?: string } | null
         throw new Error(data?.error || "Failed to update backlog item assignee")
       }
+      broadcastDashboardActivitySync({ itemId: id, assigneeIds })
     } catch (error) {
+      setItems((current) => current.map((item) => item.id === id && item.assigneeIds === assigneeIds ? currentItem : item))
       console.error(error)
     }
   }
@@ -566,6 +572,7 @@ export function BacklogPageClient({
     if (!canEditTaskFields) return
 
     setEditingItemId(item.id)
+    setEditAssigneeIds(taskAssigneeIds(item))
     setEditTitle(item.title)
     setEditDescription(item.description)
     setEditStartDate(item.startDate)
@@ -581,6 +588,8 @@ export function BacklogPageClient({
         item.id === editingItemId
           ? {
               ...item,
+              assigneeIds: editAssigneeIds,
+              assigneeId: editAssigneeIds[0] ?? null,
               title: editTitle.trim(),
               description: editDescription.trim(),
               startDate: editStartDate,
@@ -597,6 +606,7 @@ export function BacklogPageClient({
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          assigneeIds: editAssigneeIds,
           title: editTitle.trim(),
           description: editDescription.trim(),
           startDate: editStartDate ? getLocalDateString(editStartDate) : null,
@@ -673,7 +683,7 @@ export function BacklogPageClient({
         title: item.title,
         description: item.description,
         assignee: "",
-        assigneeId: item.assigneeId ?? null,
+        assigneeId: item.assigneeId ?? null, assigneeIds: taskAssigneeIds(item),
         startDate: formatTaskDate(item.startDate),
         deadline: formatTaskDate(item.dueDate),
         status:
@@ -701,7 +711,7 @@ export function BacklogPageClient({
       const currentUserId = currentUser?.id?.trim() ?? ""
 
       return sectionItems.filter((item) => {
-        if (filterValue === "assignee" && (!currentUserId || item.assigneeId !== currentUserId)) {
+        if (filterValue === "assignee" && (!currentUserId || !taskAssigneeIds(item).includes(currentUserId))) {
           return false
         }
 
@@ -849,7 +859,7 @@ export function BacklogPageClient({
             dueDate: data.item.dueDate ? new Date(data.item.dueDate) : undefined,
             status: data.item.status,
             checked: data.item.checked,
-            assigneeId: data.item.assigneeId ?? null,
+            assigneeId: data.item.assigneeId ?? null, assigneeIds: taskAssigneeIds(data.item),
             priority: data.item.priority ?? "Medium",
           },
         ])
@@ -1102,7 +1112,7 @@ export function BacklogPageClient({
               onOpenItem={(item) => setSelectedTaskDetailsId(item.id)}
               onEditItem={handleOpenEdit}
               canEditItems={canEditTaskFields}
-              canEditAssignee={canEditTaskFields}
+              canEditAssignee={canEditAssignments}
               canMoveItems={canChangeTaskState}
               canChangeTaskState={canChangeTaskState}
               emptyLabel="No overdue items match your search or filters."
@@ -1121,7 +1131,7 @@ export function BacklogPageClient({
         renderColumns={false}
         currentUserId={currentUser?.id ?? null}
         canChangeTaskState={canChangeTaskState}
-        canEditAssignee={canEditTaskFields}
+        canEditAssignee={canEditAssignments}
         canCreateSubtasks={canEditTaskFields}
         canManageOtherProjectResources={canManageProjectResources}
         onStatusChange={(todoId, nextStatus) => updateItemStatus(todoId, nextStatus)}
@@ -1146,7 +1156,7 @@ export function BacklogPageClient({
         startDate={startDate}
         dueDate={dueDate}
         description={description}
-        assigneeId={assigneeId}
+        assigneeIds={assigneeIds}
         priority={priority}
         chapterNumber={chapterNumber}
         requiresChapter={workflow?.requiresChapter}
@@ -1159,7 +1169,7 @@ export function BacklogPageClient({
         onStartDateChange={setStartDate}
         onDueDateChange={setDueDate}
         onDescriptionChange={setDescription}
-        onAssigneeChange={setAssigneeId}
+        onAssigneeChange={setAssigneeIds}
         onPriorityChange={setPriority}
         onChapterChange={setChapterNumber}
         isSubmitting={isCreatingTask}
@@ -1178,6 +1188,8 @@ export function BacklogPageClient({
           onDescriptionChange={setEditDescription}
           onStartDateChange={setEditStartDate}
           onDueDateChange={setEditDueDate}
+          assigneeIds={editAssigneeIds}
+          onAssigneeChange={setEditAssigneeIds}
           onSave={handleSaveEdit}
         />
       ) : null}

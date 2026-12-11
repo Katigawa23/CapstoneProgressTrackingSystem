@@ -1,3 +1,4 @@
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import { canAccessTask } from "@/lib/server-project-access"
 import { revalidateTag } from "next/cache"
 import { NextResponse } from "next/server"
@@ -25,7 +26,7 @@ async function notifyCommentRecipients(comment: NonNullable<Awaited<ReturnType<t
     const task = await getBacklogCompletionLock(comment.backlogItemId)
     if (!task) return
     const recipients = new Set<string>()
-    if (task.assigneeId) recipients.add(task.assigneeId)
+    for (const assigneeId of taskAssigneeIds(task)) recipients.add(assigneeId)
     if (comment.replyToCommentId) {
       const { rows: [parent] } = await getDb().query<{ author_user_id: string | null }>(
         "select author_user_id from comments where id=$1 and backlog_item_id=$2",

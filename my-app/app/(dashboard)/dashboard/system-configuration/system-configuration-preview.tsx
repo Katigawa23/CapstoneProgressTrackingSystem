@@ -1,5 +1,6 @@
 "use client"
 
+import { refreshDashboardProjects } from "@/lib/projects"
 import { fetchClientJson, invalidateClientData, isClientDataUnavailable, readClientData } from "@/lib/client-data-cache"
 import { DelayedLoading } from "@/components/ui/delayed-loading"
 
@@ -284,6 +285,7 @@ export function SystemConfigurationPreview() {
       const payload = await readResponse(await fetch("/api/project-configuration", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, label: newLabel }) }))
       if (payload.option) {
         invalidateClientData("/api/project-configuration")
+        if (category === "terms") void refreshDashboardProjects().catch(() => undefined)
         const updated = payload.option
         setOptions((current) => ({ ...current, [category]: current[category].map((item) => item.id === updated.id ? updated : item) }))
       }

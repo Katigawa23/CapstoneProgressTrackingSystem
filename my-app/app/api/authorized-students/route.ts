@@ -3,10 +3,10 @@
 import { readAuthenticatedUser } from "@/lib/server-auth"
 import { listAssignedCoordinatorPrograms } from "@/lib/server-coordinator-assignments"
 import { coordinatorProgramParam } from "@/lib/coordinator-program-context"
-import { addAuthorizedStudents, listAuthorizedStudents, setAuthorizedStudentStatus } from "@/lib/server-authorized-students"
+import { addAuthorizedStudents, findExistingStudentEmails, importNewAuthorizedStudents, listAuthorizedStudents, setAuthorizedStudentStatus } from "@/lib/server-authorized-students"
+import { previewStudentImport, studentImportLimit, studentSchoolEmail, type StudentImportRow } from "@/lib/student-email-import"
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
-const schoolEmail = /^[a-z0-9._%+-]+@alabang\.sti\.edu\.ph$/
 const deny = () => NextResponse.json({ error: "Access is limited to coordinators and their assigned programs." }, { status: 403 })
 
 async function coordinator(request: Request) {
@@ -27,18 +27,40 @@ export async function POST(request: Request) {
   if (!context) return deny()
   const body = await request.json().catch(() => null)
   if (body?.programId !== undefined && body.programId !== context.programId) return deny()
+  if (body?.mode === "preview") {
+    const rows: unknown = body.rows
+    if (!Array.isArray(rows) || !rows.length || rows.length > studentImportLimit ||
+      !rows.every((entry): entry is StudentImportRow => Number.isSafeInteger(entry?.row) && entry.row > 0 &&
+        typeof entry.email === "string" && entry.email.length <= 4096)) {
+      return NextResponse.json({ error: "Choose a file with up to 250 student rows." }, { status: 400 })
+    }
+    const emails = rows.map(({ email }) => email.trim().toLowerCase())
+      .filter((email) => email.length <= 254 && studentSchoolEmail.test(email))
+    try {
+      const existing = await findExistingStudentEmails(context.user, context.programId, [...new Set(emails)])
+      return NextResponse.json(previewStudentImport(rows, existing), { headers: { "Cache-Control": "private, no-store" } })
+    } catch {
+      return NextResponse.json({ error: "Could not check existing student accounts. Select the file again to retry." }, { status: 500 })
+    }
+  }
   if (typeof body?.yearLevel !== "string" || !body.yearLevel.trim() || body.yearLevel.length > 100 ||
-    !Array.isArray(body.emails) || !body.emails.length || body.emails.length > 250) {
+    !Array.isArray(body.emails) || !body.emails.length || body.emails.length > studentImportLimit) {
     return NextResponse.json({ error: "Select a program and year level and enter up to 250 school emails." }, { status: 400 })
   }
   const emails = body.emails.map((email: unknown) => typeof email === "string" ? email.trim().toLowerCase() : "")
-  if (emails.some((email: string) => email.length > 254 || !schoolEmail.test(email))) {
+  if (emails.some((email: string) => email.length > 254 || !studentSchoolEmail.test(email))) {
     return NextResponse.json({ error: "Each entry must be an @alabang.sti.edu.ph Microsoft email address." }, { status: 400 })
   }
   if (new Set(emails).size !== emails.length) {
     return NextResponse.json({ error: "Each email can appear only once in the import." }, { status: 409 })
   }
   try {
+    if (body.mode === "file") {
+      const result = await importNewAuthorizedStudents(context.user, context.programId, body.yearLevel.trim(), emails)
+      if (!result.allowed) return deny()
+      if (!result.validYear) return NextResponse.json({ error: "Select a valid year level." }, { status: 400 })
+      return NextResponse.json({ added: result.added }, { status: 201 })
+    }
     if (!await addAuthorizedStudents(context.user, context.programId, body.yearLevel.trim(), emails)) return deny()
   } catch (error) {
     const code = (error as { code?: string }).code

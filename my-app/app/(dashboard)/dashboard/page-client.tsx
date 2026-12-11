@@ -1,5 +1,6 @@
 "use client"
 
+import { ProjectSyTerm } from "@/components/projects/project-sy-term"
 import * as React from "react"
 import Link from "next/link"
 import {
@@ -65,8 +66,11 @@ import { canCreateProject as canCreateProjectForRole, isUserRole } from "@/lib/r
 import { writeDashboardHomeState } from "@/lib/dashboard-home-state"
 import type { BacklogApiItem } from "./types"
 import { StudentTodo } from "./components/student-todo"
+import { projectTypeKey } from "@/lib/admin-project-filters"
+import { useAdminProjectFilters, type AdminProjectFilters } from "./use-admin-project-filters"
 
 type DashboardPageClientProps = {
+  adminFilters?: AdminProjectFilters
   initialProjects: DashboardProject[]
   initialActivities: Array<
     BacklogApiItem & {
@@ -85,6 +89,7 @@ type RecentProjectEntry = {
 export function DashboardPageClient({
   initialProjects,
   initialActivities,
+  adminFilters,
 }: DashboardPageClientProps) {
   const router = useRouter()
   const [hasHydrated, setHasHydrated] = React.useState(false)
@@ -93,8 +98,9 @@ export function DashboardPageClient({
   const [currentUser, setCurrentUser] = React.useState<AuthenticatedUser | null>(null)
   const [pendingArchiveProject, setPendingArchiveProject] = React.useState<DashboardProject | null>(null)
   const [projectSearch, setProjectSearch] = React.useState("")
+  const filters = useAdminProjectFilters(adminFilters)
   const canSearchProjects =
-    currentUser?.role === "faculty" ||
+    Boolean(adminFilters) || currentUser?.role === "faculty" ||
     currentUser?.id === "tester-coordinator" ||
     currentUser?.id === "tester-admin"
   const canCreateProject =
@@ -277,17 +283,26 @@ export function DashboardPageClient({
 
   const visibleProjectEntries = React.useMemo(() => {
     const query = projectSearch.trim().toLowerCase()
-    if (!query || !canSearchProjects) return orderedProjectEntries
-    return orderedProjectEntries.filter(({ project }) =>
-      [project.name, project.projectType, project.program, project.yearLevel].some((value) =>
-        value.toLowerCase().includes(query)
-      )
-    )
-  }, [canSearchProjects, orderedProjectEntries, projectSearch])
+    const ids = filters.ids ? new Set(filters.ids) : null
+    const program = adminFilters?.programs.find(({ id }) => id === filters.programId)
+    return orderedProjectEntries.filter(({ project }) => {
+      if (ids && !ids.has(project.id)) return false
+      if (!ids && (program || filters.type)) {
+        const configuredProgram = adminFilters?.programs.find(({ label }) => projectTypeKey(label) === projectTypeKey(project.program))
+        if (program && configuredProgram?.id !== program.id) return false
+        if (filters.type && (projectTypeKey(project.groupTypeLabel ?? project.projectType) !== filters.type ||
+          !configuredProgram?.types.some((label) => projectTypeKey(label) === filters.type))) return false
+      }
+      if (!query || !canSearchProjects) return true
+      const fields = [project.name, project.projectType, project.program, project.yearLevel]
+      if (adminFilters) fields.push(project.id, projectDisplayIds.get(project.id) ?? "", project.groupTypeLabel ?? "")
+      return fields.some((value) => value.toLowerCase().includes(query))
+    })
+  }, [adminFilters, canSearchProjects, filters.ids, filters.programId, filters.type, orderedProjectEntries, projectDisplayIds, projectSearch])
 
   const forYouProjects = React.useMemo(() => {
-    return visibleProjectEntries.slice(0, 4).map((entry) => entry.project)
-  }, [visibleProjectEntries])
+    return (filters.viewAll ? visibleProjectEntries : visibleProjectEntries.slice(0, 4)).map((entry) => entry.project)
+  }, [filters.viewAll, visibleProjectEntries])
 
   const recentProjects = React.useMemo(() => {
     return visibleProjectEntries.slice(4)
@@ -396,8 +411,10 @@ export function DashboardPageClient({
                             {project.name}
                           </p>
                           <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {projectDisplayIds.get(project.id) ?? "PJ-000"} - {project.projectType || "No project type"}
+                            {projectDisplayIds.get(project.id) ?? "PJ-000"} - {(adminFilters && project.groupTypeLabel) || project.projectType || "No project type"}
+                            {adminFilters && project.program ? ` · ${project.program}` : ""}
                           </p>
+                          <ProjectSyTerm term={project.syTerm} />
                         </div>
                       </button>
 
@@ -464,7 +481,7 @@ export function DashboardPageClient({
         </div>
       )
     },
-    [currentUser, formatProjectDate, groupProjectsByRecency, handleToggleStarred, projectDisplayIds, router]
+    [adminFilters, currentUser, formatProjectDate, groupProjectsByRecency, handleToggleStarred, projectDisplayIds, router]
   )
 
   const renderRecentProjectSections = React.useMemo(
@@ -485,7 +502,7 @@ export function DashboardPageClient({
       <div className="w-full">
         <div className="mx-auto flex w-full max-w-[92rem] flex-col gap-6 px-1 pb-6 pr-6 sm:pr-8 xl:px-2 xl:pr-10">
           <div>
-            <div className="flex items-center justify-between gap-4">
+            <div className={adminFilters ? "flex flex-wrap items-center justify-between gap-4" : "flex items-center justify-between gap-4"}>
               <h1 className="font-display text-2xl font-semibold tracking-tight">
                 Choose a project
               </h1>
@@ -511,7 +528,7 @@ export function DashboardPageClient({
                   <Input
                     value={projectSearch}
                     onChange={(event) => setProjectSearch(event.target.value)}
-                    placeholder="Search projects"
+                    placeholder={adminFilters ? "Search by title or project ID" : "Search projects"}
                     aria-label="Search projects"
                     className="h-10 pl-9"
                   />
@@ -519,10 +536,37 @@ export function DashboardPageClient({
               ) : null}
               </div>
             </div>
+            {adminFilters && (
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <label className="grid min-w-0 gap-1 text-xs font-medium">
+                  Academic Program
+                  <select value={filters.programId} onChange={(event) => filters.select(event.target.value, filters.type)}
+                    className="h-9 w-full max-w-60 rounded-md border border-input bg-background px-2 text-sm text-foreground">
+                    <option value="">All Programs</option>
+                    {adminFilters.programs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label className="grid min-w-0 gap-1 text-xs font-medium">
+                  Project Type
+                  <select value={filters.type} onChange={(event) => filters.select(filters.programId, event.target.value)}
+                    className="h-9 max-w-48 rounded-md border border-input bg-background px-2 text-sm text-foreground">
+                    <option value="">All Types</option>
+                    {[...filters.types].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <Button variant="outline" size="sm" onClick={() => { filters.select("", ""); setProjectSearch("") }}>Reset Filters</Button>
+                <span className="self-end py-2 text-sm text-muted-foreground" role="status">
+                  {visibleProjectEntries.length} {visibleProjectEntries.length === 1 ? "project" : "projects"}
+                  {filters.failed ? " · Could not verify filters" : filters.pending ? " · Updating…" : ""}
+                </span>
+              </div>
+            )}
             <div className="mt-3 h-px w-full bg-slate-200 dark:bg-slate-800" />
           </div>
 
-          {projects.length === 0 ? (
+          {adminFilters && !visibleProjectEntries.length && !filters.pending ? (
+            <p className="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">No projects match your search and filters.</p>
+          ) : !adminFilters && projects.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border/70 bg-card px-6 py-10 text-center">
               <h2 className="font-display text-lg font-semibold tracking-tight">No projects yet</h2>
               <p className="mt-2 text-sm text-muted-foreground">
@@ -536,13 +580,18 @@ export function DashboardPageClient({
           <section className="space-y-4">
             <div className="flex items-center justify-between gap-4">
               <h2 className="font-display text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-                For you
+                {filters.viewAll ? "All projects" : "For you"}
               </h2>
-              {currentUser && currentUser.role !== "student" ? <Link
-                href="/dashboard/projects"
+              {adminFilters || (currentUser && currentUser.role !== "student") ? <Link
+                href={adminFilters ? filters.alternateHref : "/dashboard/projects"}
+                onClick={adminFilters ? (event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  event.preventDefault()
+                  window.history.pushState(null, "", filters.alternateHref)
+                } : undefined}
                 className="text-sm font-medium text-[var(--brand-primary-fixed)] transition hover:text-[var(--brand-hover)] dark:text-[var(--brand-link)] dark:hover:text-[var(--brand-link)]"
               >
-                View all projects
+                {filters.viewAll ? "Back to For you" : "View all projects"}
               </Link> : null}
             </div>
 
@@ -628,8 +677,12 @@ export function DashboardPageClient({
                             </TooltipContent>
                           </Tooltip>
                           <p className="text-xs text-slate-500 dark:text-slate-300">
-                            {project.projectType || "No project type"}
+                            {(adminFilters && project.groupTypeLabel) || project.projectType || "No project type"}
                           </p>
+                          {adminFilters && <p title={project.program} className="truncate text-[11px] font-medium text-muted-foreground">
+                            {project.program || "Program unassigned"}
+                          </p>}
+                          <ProjectSyTerm term={project.syTerm} />
                         </div>
 
                         <div className="flex justify-end">
@@ -666,7 +719,7 @@ export function DashboardPageClient({
             </div>
           </section>
 
-          {currentUser && currentUser.role !== "student" ? renderRecentProjectSections : null}
+          {!filters.viewAll && (adminFilters || (currentUser && currentUser.role !== "student")) ? renderRecentProjectSections : null}
           </div>
           {currentUser?.role === "student" ? <StudentTodo items={initialActivities} userId={currentUser.id} projectIds={projects.map((project) => project.id)} /> : null}
           </div>

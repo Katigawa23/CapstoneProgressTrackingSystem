@@ -51,7 +51,6 @@ import {
   isThesisGroupType,
   OTHER_PROJECT_OPTION,
   PROJECT_PROGRAM_OPTIONS,
-  PROJECT_SY_TERM_OPTIONS,
   PROJECT_TYPE_OPTIONS,
   isProgramGroupType,
   getProgramOptionWorkflow,
@@ -83,7 +82,6 @@ type CreateProjectDialogProps = {
   onOpenChange: (open: boolean) => void
   onProjectProgramChange: (value: string) => void
   onProjectSyTermChange: (value: string) => void
-  onProjectSyTermOtherChange: (value: string) => void
   onProjectTitleChange: (value: string) => void
   onProjectTypeChange: (value: string) => void
   onProjectTypeOtherChange: (value: string) => void
@@ -93,7 +91,6 @@ type CreateProjectDialogProps = {
   open: boolean
   projectProgram: string
   projectSyTerm: string
-  projectSyTermOther: string
   projectTitle: string
   projectType: string
   projectTypeOther: string
@@ -123,6 +120,7 @@ type SelectWithCustomInputProps = {
 type ConfigurationResponse = {
   options?: Array<{
     category: "program" | "year_level" | "group_type" | "sy_term"
+    id: string
     label: string
     programGroupTypes?: ProgramGroupTypeOption[] | null
   }>
@@ -133,7 +131,7 @@ type ConfigurationOptions = {
   programGroupTypes: Map<string, ProgramGroupTypeOption[]>
   yearLevels: string[]
   groupTypes: string[]
-  terms: string[]
+  terms: { id: string; label: string }[]
 }
 
 const defaultConfigurationOptions = (): ConfigurationOptions => ({
@@ -141,7 +139,7 @@ const defaultConfigurationOptions = (): ConfigurationOptions => ({
   programGroupTypes: new Map(),
   yearLevels: [...PROJECT_YEAR_LEVEL_OPTIONS],
   groupTypes: [...PROJECT_TYPE_OPTIONS],
-  terms: [...PROJECT_SY_TERM_OPTIONS],
+  terms: [],
 })
 
 function getMemberRoleLabel(role: string) {
@@ -235,7 +233,6 @@ export function CreateProjectDialog({
   onOpenChange,
   onProjectProgramChange,
   onProjectSyTermChange,
-  onProjectSyTermOtherChange,
   onProjectTitleChange,
   onProjectTypeChange,
   onProjectTypeOtherChange,
@@ -245,7 +242,6 @@ export function CreateProjectDialog({
   open,
   projectProgram,
   projectSyTerm,
-  projectSyTermOther,
   projectTitle,
   projectType: manualProjectType,
   projectTypeOther,
@@ -283,8 +279,7 @@ export function CreateProjectDialog({
   const projectYearLevel = isCapstone ? "3rd Year" : manualYearLevel
   const isYearLevelComplete = projectYearLevel.trim().length > 0
   const isSyTermComplete =
-    projectSyTerm.trim().length > 0 &&
-    (projectSyTerm !== OTHER_PROJECT_OPTION || projectSyTermOther.trim().length > 0)
+    configurationOptions.terms.some(({ id }) => id === projectSyTerm)
   const isProjectTypeComplete =
     projectType.trim().length > 0 &&
     (projectType !== OTHER_PROJECT_OPTION || projectTypeOther.trim().length > 0)
@@ -321,7 +316,6 @@ export function CreateProjectDialog({
     manualYearLevel.trim() ||
     researchApproach ||
     projectSyTerm.trim() ||
-    projectSyTermOther.trim() ||
     selectedMembers.length ||
     selectedAdvisers.length
   )
@@ -339,7 +333,7 @@ export function CreateProjectDialog({
     if (!open) return
     setConfigurationStatus("loading")
     const controller = new AbortController()
-    void fetchClientJson<ConfigurationResponse>("/api/project-configuration", 10_000)
+    void fetchClientJson<ConfigurationResponse>("/api/project-configuration", 0)
       .then((payload) => {
         if (controller.signal.aborted) return
         const next: ConfigurationOptions = { programs: [], programGroupTypes: new Map(), yearLevels: [], groupTypes: [], terms: [] }
@@ -350,7 +344,7 @@ export function CreateProjectDialog({
           }
           if (option.category === "year_level") next.yearLevels.push(option.label)
           if (option.category === "group_type") next.groupTypes.push(option.label)
-          if (option.category === "sy_term") next.terms.push(option.label)
+          if (option.category === "sy_term") next.terms.push({ id: option.id, label: option.label })
         }
         setConfigurationOptions(next)
         setConfigurationStatus("ready")
@@ -518,17 +512,21 @@ export function CreateProjectDialog({
               customInputPlaceholder="Enter year level"
             />
 
-            <SelectWithCustomInput
-              id="project-sy-term"
-              label="SY term"
-              value={projectSyTerm}
-              onValueChange={onProjectSyTermChange}
-              options={configurationOptions.terms}
-              placeholder="Select a term"
-              customValue={projectSyTermOther}
-              onCustomValueChange={onProjectSyTermOtherChange}
-              customInputPlaceholder="Enter academic term"
-            />
+            <div className="flex flex-col gap-2">
+              <label htmlFor="project-sy-term" className="text-sm font-medium">
+                SY term <span className="text-red-500">*</span>
+              </label>
+              <Select required value={projectSyTerm} onValueChange={onProjectSyTermChange}
+                disabled={configurationStatus !== "ready" || configurationOptions.terms.length === 0}>
+                <SelectTrigger id="project-sy-term" className="w-full">
+                  <SelectValue placeholder={configurationStatus === "ready" && !configurationOptions.terms.length
+                    ? "No SY Terms configured" : "Select a term"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {configurationOptions.terms.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
 
             {showAdviserField ? (
               <div className="flex flex-col gap-2">

@@ -19,6 +19,7 @@ test('survey tasks can move to In Progress without task resources', async () => 
   const imports = {
     'next/server': { NextResponse: { json: (body, options) => ({ body, status: options?.status ?? 200 }) } },
     'next/cache': { revalidateTag() {} },
+    '@/lib/task-assignees': { parseTaskAssigneeIds: () => [], taskAssigneeIds: () => [] },
     '@/lib/server-project-access': { canAccessTask: async () => true },
     '@/lib/server-auth': { requireAuthenticatedUser: async () => ({ id: 'student', role: 'student' }) },
     '@/lib/server-admin-viewer': { rejectSuperAdminMutation: () => null },
@@ -147,6 +148,7 @@ test('task creation initializes a research count in the task insert only when a 
     exports: {},
     withBacklogStore: (databaseAction) => databaseAction(),
     ensureProjectExists: async () => true,
+    taskAssigneeIds: (task) => task.assigneeIds ?? [],
     ensureResearchProgressSchema: async () => { schemaChecks++ },
     getDb: () => ({
       query: async (sql, parameters) => {
@@ -188,6 +190,7 @@ test('research progress is grouped by week without counting ongoing work as a co
     exports: {},
     require(name) {
       if (name === '@/lib/server-research-progress') return { listResearchProgressEvents: async () => events }
+      if (name === '@backend/repositories/tasks-repository') return { ensureBacklogSchema: async () => {} }
       if (name === '@/lib/server-db') return {
         getDb: () => ({
           query: async (sql) => ({
@@ -224,6 +227,7 @@ test('weekly objectives omit completed tasks and completed work follows the comp
     exports: {},
     require(name) {
       if (name === '@/lib/server-research-progress') return { listResearchProgressEvents: async () => [] }
+      if (name === '@backend/repositories/tasks-repository') return { ensureBacklogSchema: async () => {} }
       if (name === '@/lib/server-db') return { getDb: () => ({ query: async (sql) => ({
         rows: sql.includes('select created_at from projects') ? [{ created_at: task.created_at }]
           : sql.includes('select b.*') ? tasks : sql.includes('from task_activity_events e join') ? events : [],

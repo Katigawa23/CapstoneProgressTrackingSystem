@@ -1,3 +1,4 @@
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import * as React from "react"
 import {
   Archive,
@@ -65,7 +66,7 @@ type TaskSubtasksSectionProps = {
   onAddSubtask: (input: CreateSubtaskInput) => void | Promise<void>
   onOpenSubtask: (subtask: TodoItem) => void
   onSubtaskStatusChange: (subtaskId: string, nextStatus: TodoItem["status"]) => void
-  onSubtaskAssigneeChange: (subtaskId: string, assigneeId: string | null) => void
+  onSubtaskAssigneeChange: (subtaskId: string, assigneeId: string[]) => void
   onEditSubtaskTitle: (subtask: TodoItem, nextTitle: string) => void | Promise<void>
   onUpdateSubtask: (
     subtaskId: string,
@@ -430,7 +431,7 @@ export function TaskSubtasksSection({
             <span className="text-center">Created by</span>
             <span className="text-center">Start</span>
             <span className="text-center">Due</span>
-            <span className="text-center">Assignee</span>
+            <span className="text-center">Assignees</span>
             <span className="text-center">Status</span>
             <span className="text-right">Action</span>
           </div>
@@ -691,7 +692,7 @@ export function TaskSubtasksSection({
                       onClick={(event) => event.stopPropagation()}
                     >
                       <AssigneeCombobox
-                        value={subtask.assigneeId}
+                        value={taskAssigneeIds(subtask)}
                         disabled={!canEditAssignee || subtask.status === "completed"}
                         onChange={(assigneeId) =>
                           onSubtaskAssigneeChange(subtask.id, assigneeId)

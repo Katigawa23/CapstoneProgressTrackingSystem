@@ -1,7 +1,6 @@
 import { getDb } from "@/lib/server-db"
 import {
   PROJECT_PROGRAM_OPTIONS,
-  PROJECT_SY_TERM_OPTIONS,
   PROJECT_TYPE_OPTIONS,
   PROJECT_YEAR_LEVEL_OPTIONS,
   type ProgramGroupTypeOption,
@@ -31,7 +30,7 @@ const defaults: Record<ProjectConfigurationCategory, readonly string[]> = {
   program: PROJECT_PROGRAM_OPTIONS,
   year_level: PROJECT_YEAR_LEVEL_OPTIONS,
   group_type: PROJECT_TYPE_OPTIONS,
-  sy_term: PROJECT_SY_TERM_OPTIONS,
+  sy_term: [],
 }
 
 async function ensureSchema() {
@@ -119,6 +118,44 @@ function mapRow(row: OptionRow): ProjectConfigurationOption {
   return { id: row.id, category: row.category, label: row.label, displayOrder: row.display_order, programGroupTypes: row.program_group_type_options }
 }
 
+let termAssignmentsReady: Promise<void> | undefined
+
+export async function ensureProjectTermAssignments() {
+  await ensureSchema()
+  termAssignmentsReady ??= getDb().query<{ ready: boolean }>(`
+    select pg_advisory_xact_lock(712940116);
+    do $$ begin
+      if to_regclass('public.projects') is null then return; end if;
+
+      alter table projects add column if not exists sy_term_id uuid;
+      if not exists (
+        select 1 from pg_constraint where conrelid = 'projects'::regclass
+        and conname = 'projects_sy_term_id_fkey'
+      ) then
+        alter table projects add constraint projects_sy_term_id_fkey
+          foreign key (sy_term_id) references project_configuration_options(id) on delete restrict;
+      end if;
+      create index if not exists projects_sy_term_id_idx on projects (sy_term_id) where sy_term_id is not null;
+
+      insert into application_migrations (key) values ('project_sy_term_assignments_v1') on conflict do nothing;
+      if found then
+        update projects project set sy_term_id = term.id
+        from project_configuration_options term
+        where project.sy_term_id is null and term.category = 'sy_term'
+          and lower(term.label) = lower(btrim(project.sy_term));
+      end if;
+    end $$;
+    select to_regclass('public.projects') is not null as ready;
+  `).then((results) => {
+    const result = Array.isArray(results) ? results.at(-1) : results
+    if (!result?.rows[0]?.ready) termAssignmentsReady = undefined
+  }).catch((error) => {
+    termAssignmentsReady = undefined
+    throw error
+  })
+  await termAssignmentsReady
+}
+
 export async function listProjectConfigurationOptions() {
   await ensureSchema()
   const result = await getDb().query<OptionRow>(
@@ -159,7 +196,7 @@ export async function createProjectConfigurationOption(
 }
 
 export async function updateProjectConfigurationOption(id: string, label: string, programGroupTypes: ProgramGroupTypeOption[] | null) {
-  await ensureSchema()
+  await ensureProjectTermAssignments()
   const result = await getDb().query<OptionRow>(
     `update project_configuration_options
      set label = $2, program_group_type_options = coalesce($3, program_group_type_options), updated_at = now()
@@ -171,7 +208,7 @@ export async function updateProjectConfigurationOption(id: string, label: string
 }
 
 export async function deleteProjectConfigurationOption(id: string) {
-  await ensureSchema()
+  await ensureProjectTermAssignments()
   const result = await getDb().query(`delete from project_configuration_options where id = $1`, [id])
   return (result.rowCount ?? 0) > 0
 }

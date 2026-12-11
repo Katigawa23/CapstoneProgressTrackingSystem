@@ -15,6 +15,7 @@ export type TodoItem = {
   title: string
   description: string
   assignee: string
+  assigneeIds?: string[]
   assigneeId?: string | null
   startDate: string
   deadline: string
@@ -49,6 +50,7 @@ export type BacklogApiItem = {
   dueDate: string | null
   status: string
   checked: boolean
+  assigneeIds?: string[]
   assigneeId?: string | null
   priority?: "Low" | "Medium" | "High"
   archived?: boolean

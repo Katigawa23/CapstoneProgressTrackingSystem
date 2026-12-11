@@ -98,6 +98,7 @@ export async function POST(request: Request) {
       programId?: string
       yearLevel?: string
       syTerm?: string
+      syTermId?: string
       projectType?: string
       researchApproach?: unknown
     }
@@ -107,6 +108,7 @@ export async function POST(request: Request) {
     }
     const name = rawName.trim()
     let program = typeof body.program === "string" ? body.program.trim() : ""
+    const syTermId = typeof body.syTermId === "string" ? body.syTermId.trim() : undefined
     const syTerm = typeof body.syTerm === "string" ? body.syTerm.trim() : ""
     if (!program && assignedPrograms.length === 1) program = assignedPrograms[0]
     const assignedProgram = assignedPrograms.find((label) => label.toLowerCase() === program.toLowerCase())
@@ -220,7 +222,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose a research approach for this group type." }, { status: 400 })
     }
 
-    if (!syTerm) {
+    if (syTermId !== undefined ? !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(syTermId) : !syTerm) {
       return NextResponse.json({ error: "SY term is required" }, { status: 400 })
     }
 
@@ -269,6 +271,7 @@ export async function POST(request: Request) {
       ...(studentProgramId ? { studentProgram: { id: studentProgramId, tenantId: user.tenantId } } : {}),
       program: program.slice(0, PROJECT_METADATA_MAX_LENGTH),
       yearLevel: yearLevel.slice(0, PROJECT_METADATA_MAX_LENGTH),
+      syTermId,
       syTerm: syTerm.slice(0, PROJECT_METADATA_MAX_LENGTH),
       projectType: projectType.slice(0, PROJECT_METADATA_MAX_LENGTH),
       groupTypeLabel,
@@ -286,6 +289,9 @@ export async function POST(request: Request) {
     }
     if (error instanceof Error && error.message === "Unauthorized") {
       return NextResponse.json({ error: "Your session expired. Sign in again to create a group." }, { status: 401 })
+    }
+    if (error && typeof error === "object" && "code" in error && error.code === "INVALID_SY_TERM") {
+      return NextResponse.json({ error: "Select a configured SY Term." }, { status: 400 })
     }
     if (error instanceof ProjectNameConflictError) {
       return NextResponse.json({ error: error.message }, { status: 409 })

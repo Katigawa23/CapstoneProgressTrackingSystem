@@ -1,5 +1,6 @@
 "use client"
 
+import { ProjectSyTerm } from "@/components/projects/project-sy-term"
 import * as React from "react"
 import Link from "next/link"
 import { ArchiveRestore, ArrowLeft, FolderArchive, Search } from "lucide-react"
@@ -314,6 +315,7 @@ export default function DashboardProjectArchivePage() {
                         {project.name}
                       </span>
                     </div>
+                    <ProjectSyTerm term={project.syTerm} />
                     {failed ? (
                       <div className="mt-2 space-y-1">
                         <p className="text-xs text-muted-foreground">{[project.program, project.syTerm].filter(Boolean).join(" · ")}</p>

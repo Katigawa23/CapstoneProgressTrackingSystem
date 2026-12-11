@@ -1,3 +1,4 @@
+import { taskAttachmentMaxMb } from "@/lib/task-attachment-upload"
 import * as React from "react"
 import { DelayedLoading } from "@/components/ui/delayed-loading"
 
@@ -268,7 +269,7 @@ export function TaskSubmissionsSection({
           </CollapsibleTrigger>
           {isExpanded ? (
             <p className="pl-6 text-sm text-slate-500 dark:text-slate-400">
-              Upload documents or images up to 5 MB. Videos up to 10 MB.
+              Upload documents or images up to {taskAttachmentMaxMb} MB each.
             </p>
           ) : null}
         </div>
@@ -341,7 +342,7 @@ export function TaskSubmissionsSection({
             type="file"
             className="hidden"
             multiple
-            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip,.rar,.txt,image/*,video/*"
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip,.rar,.txt,image/*"
             onChange={(event) => {
               onSubmissionAttach(selectedTodo.id, event.target.files)
               event.target.value = ""

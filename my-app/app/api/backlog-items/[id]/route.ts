@@ -1,3 +1,4 @@
+import { parseTaskAssigneeIds, taskAssigneeIds } from "@/lib/task-assignees"
 import { canTransitionTaskStatus } from "@/lib/task-status-transitions"
 import { canPersistProjectWorkflow, getProjectWorkflow } from "@/lib/server-project-workflow"
 import { canAccessTask } from "@/lib/server-project-access"
@@ -49,11 +50,14 @@ export async function PATCH(
       dueDate?: string | null
       status?: string
       checked?: boolean
+      assigneeIds?: unknown
       assigneeId?: string | null
       priority?: "Low" | "Medium" | "High"
       orderIndex?: number
       expectedStatus?: string
     }
+    const assigneeIds = parseTaskAssigneeIds(body)
+    if (!assigneeIds) return NextResponse.json({ error: "Select valid task assignees." }, { status: 400 })
 
     const completionLock = await getBacklogCompletionLock(id)
     if (completionLock?.completed || completionLock?.ancestorCompleted) {
@@ -79,7 +83,7 @@ export async function PATCH(
       "checked" in body ||
       "orderIndex" in body ||
       "parentId" in body ||
-      "assigneeId" in body
+      ("assigneeIds" in body || "assigneeId" in body)
 
     if (
       editsCoordinatorReadOnlyFields &&
@@ -90,6 +94,10 @@ export async function PATCH(
         { error: "Coordinators have view-only access to task status, placement, and assignment." },
         { status: 403 }
       )
+    }
+    const editsAssignment = "assigneeIds" in body || "assigneeId" in body
+    if (editsAssignment && user.role !== "student" && user.role !== "faculty") {
+      return NextResponse.json({ error: "Only project students and advisers can change assignees." }, { status: 403 })
     }
     const editsAdviserOnlyFields =
       "title" in body ||
@@ -148,7 +156,7 @@ export async function PATCH(
         : {}),
       ...(typeof body.status === "string" ? { status: body.status } : {}),
       ...(typeof body.checked === "boolean" ? { checked: body.checked } : {}),
-      ...("assigneeId" in body ? { assigneeId: body.assigneeId ?? null } : {}),
+      ...(editsAssignment ? { assigneeIds } : {}),
       ...(typeof body.orderIndex === "number" && Number.isFinite(body.orderIndex)
         ? { orderIndex: body.orderIndex }
         : {}),
@@ -184,28 +192,30 @@ export async function PATCH(
       )
     }
 
-    if ("assigneeId" in body && item.assigneeId && completionLock?.assigneeId !== item.assigneeId) {
+    const assignedMembers = taskAssigneeIds(item)
+    const previousMembers = new Set(completionLock ? taskAssigneeIds(completionLock) : [])
+    if (editsAssignment) for (const assigneeId of assignedMembers.filter((member) => !previousMembers.has(member))) {
       await createNotification({
-        recipientUserId: item.assigneeId,
+        recipientUserId: assigneeId,
         actorUserId: user.id,
         projectId: item.projectId,
         backlogItemId: item.id,
-        type: "task_assigned",
+        type: "task_assigned", notifyActor: true,
         title: "Task assigned to you",
         message: `${user.name} assigned “${item.title}” to you.`,
         href: `/dashboard/board?taskId=${encodeURIComponent(item.id)}`,
-        dedupeKey: `task-assigned:${item.id}:${item.assigneeId}:${completionLock?.updatedAt ?? item.createdAt}`,
+        dedupeKey: `task-assigned:${item.id}:${assigneeId}:${completionLock?.updatedAt ?? item.createdAt}`,
       })
     }
 
-    const isAdviserReview = user.role === "faculty" && item.assigneeId &&
+    const isAdviserReview = user.role === "faculty" && assignedMembers.length > 0 &&
       (body.status === "completed" || body.status === "revision") &&
       completionLock?.status !== body.status &&
       await isBacklogItemAssignedToAdviser(id, user.id, user.name)
 
-    if (isAdviserReview && body.status === "completed") {
+    if (isAdviserReview && body.status === "completed") for (const assigneeId of assignedMembers) {
       await createNotification({
-        recipientUserId: item.assigneeId,
+        recipientUserId: assigneeId,
         actorUserId: user.id,
         projectId: item.projectId,
         backlogItemId: item.id,
@@ -213,27 +223,27 @@ export async function PATCH(
         title: "Task approved by adviser",
         message: `${user.name} approved “${item.title}”.`,
         href: `/dashboard/board?taskId=${encodeURIComponent(item.id)}`,
-        dedupeKey: `task-approved:${item.id}:${completionLock?.updatedAt ?? item.createdAt}`,
+        dedupeKey: `task-approved:${item.id}:${assigneeId}:${completionLock?.updatedAt ?? item.createdAt}`,
       })
     }
 
-    if (isAdviserReview && body.status === "revision") {
+    if (isAdviserReview && body.status === "revision") for (const assigneeId of assignedMembers) {
       await createNotification({
-        recipientUserId: item.assigneeId, actorUserId: user.id, projectId: item.projectId,
+        recipientUserId: assigneeId, actorUserId: user.id, projectId: item.projectId,
         backlogItemId: item.id, type: "task_revision_requested", title: "Task returned for revision",
         message: `${user.name} returned “${item.title}” for revision. Open the task to check the feedback.`,
         href: `/dashboard/board?taskId=${encodeURIComponent(item.id)}`,
-        dedupeKey: `task-revision:${item.id}:${completionLock?.updatedAt ?? item.createdAt}`,
+        dedupeKey: `task-revision:${item.id}:${assigneeId}:${completionLock?.updatedAt ?? item.createdAt}`,
       })
     }
 
-    if (!isAdviserReview && item.assigneeId && body.status && completionLock && completionLock.status !== item.status) {
+    if (!isAdviserReview && body.status && completionLock && completionLock.status !== item.status) for (const assigneeId of assignedMembers) {
       await createNotification({
-        recipientUserId: item.assigneeId, actorUserId: user.id, projectId: item.projectId, backlogItemId: item.id,
+        recipientUserId: assigneeId, actorUserId: user.id, projectId: item.projectId, backlogItemId: item.id,
         type: "task_status_updated", title: "Task status updated",
         message: `${user.name} changed the status of “${item.title}”.`,
         href: `/dashboard/board?taskId=${encodeURIComponent(item.id)}`,
-        dedupeKey: `task-status:${item.id}:${completionLock.updatedAt}:${item.status}:${item.assigneeId}`,
+        dedupeKey: `task-status:${item.id}:${completionLock.updatedAt}:${item.status}:${assigneeId}`,
       })
     }
 
@@ -252,6 +262,9 @@ export async function PATCH(
 
     return NextResponse.json({ item })
   } catch (error) {
+    if (typeof error === "object" && error && "constraint" in error && error.constraint === "task_assignees_project_members") {
+      return NextResponse.json({ error: "Choose student members of this project." }, { status: 400 })
+    }
     if (error instanceof BacklogDescriptionLockedError) {
       return NextResponse.json({ error: error.message }, { status: 409 })
     }

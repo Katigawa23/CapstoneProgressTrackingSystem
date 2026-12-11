@@ -86,7 +86,6 @@ export function useDashboardProjects({
   const [projectProgram, setProjectProgram] = React.useState("")
   const [manualYearLevel, setProjectYearLevel] = React.useState("")
   const [projectSyTerm, setProjectSyTerm] = React.useState("")
-  const [projectSyTermOther, setProjectSyTermOther] = React.useState("")
   const [projectType, setProjectType] = React.useState("")
   const [projectTypeOther, setProjectTypeOther] = React.useState("")
   const projectYearLevel = manualYearLevel
@@ -149,7 +148,6 @@ export function useDashboardProjects({
     setProjectProgram("")
     setProjectYearLevel("")
     setProjectSyTerm("")
-    setProjectSyTermOther("")
     setProjectType("")
     setProjectTypeOther("")
     setMemberSearch("")
@@ -377,8 +375,7 @@ export function useDashboardProjects({
 
     const title = projectTitle.trim()
     const program = projectProgram.trim()
-    const syTerm =
-      (projectSyTerm === OTHER_PROJECT_OPTION ? projectSyTermOther : projectSyTerm).trim()
+    const syTermId = projectSyTerm.trim()
     const resolvedProjectType =
       (groupType ?? (projectType === OTHER_PROJECT_OPTION ? projectTypeOther : projectType)).trim()
     const yearLevel = (effectiveYearLevel ?? projectYearLevel).trim()
@@ -402,7 +399,7 @@ export function useDashboardProjects({
       }))
       .filter((member) => member.userId)
 
-    if (!title || !program || !yearLevel || !syTerm || !resolvedProjectType || memberNames.length === 0) {
+    if (!title || !program || !yearLevel || !syTermId || !resolvedProjectType || memberNames.length === 0) {
       setCreateProjectError("Complete the required group fields and select at least one student.")
       return null
     }
@@ -429,7 +426,7 @@ export function useDashboardProjects({
         program,
         programId: studentProgramId,
         yearLevel,
-        syTerm,
+        syTermId,
         projectType: resolvedProjectType,
         researchApproach,
       })
@@ -477,7 +474,6 @@ export function useDashboardProjects({
     isCreatingProject,
     projectProgram,
     projectSyTerm,
-    projectSyTermOther,
     projectTitle,
     projectType,
     projectTypeOther,
@@ -513,7 +509,6 @@ export function useDashboardProjects({
     memberOptionsLoading,
     projectProgram,
     projectSyTerm,
-    projectSyTermOther,
     projectTitle,
     projectType,
     projectTypeOther,
@@ -538,7 +533,6 @@ export function useDashboardProjects({
       setPendingStudentTransfer(null)
     },
     setProjectSyTerm,
-    setProjectSyTermOther,
     setProjectType,
     setProjectTypeOther,
     setProjectYearLevel,

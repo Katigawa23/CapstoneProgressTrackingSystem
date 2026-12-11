@@ -1,3 +1,4 @@
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import type { BacklogApiItem, ColumnId, TodoItem } from "./types"
 import { isCustomTaskStatus } from "@/lib/task-status-transitions"
 import { getAssigneeOption } from "./backlog/types"
@@ -131,7 +132,6 @@ export function mapBacklogItemsToTodos(
     )
     .map((item) => {
       const normalizedParentId = getNormalizedParentId(item.parentId)
-      const assignee = getAssigneeOption(item.assigneeId)
       const childItems = childItemsByParentId.get(item.id) ?? []
       const completedSubtasks = childItems.filter((child) => child.checked).length
       const displayId = normalizedParentId
@@ -159,7 +159,8 @@ export function mapBacklogItemsToTodos(
         deletedByUserId: item.deletedByUserId ?? null,
         title: item.title,
         description: normalizeTaskDescription(item.description),
-        assignee: assignee?.name ?? "",
+        assigneeIds: taskAssigneeIds(item),
+        assignee: taskAssigneeIds(item).map((id) => getAssigneeOption(id)?.name).filter(Boolean).join(", "),
         assigneeId: item.assigneeId ?? null,
         startDate: item.startDate ?? "",
         deadline: item.dueDate ?? "",

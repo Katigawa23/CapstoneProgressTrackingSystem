@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { format } from "date-fns"
-import { CalendarIcon, Check, ChevronDown, UserRound } from "lucide-react"
+import { CalendarIcon, Check, ChevronDown } from "lucide-react"
 
 import { getLocalDateString, getTrustedTodayDateString } from "@/lib/trusted-time"
 import { cn } from "@/lib/utils"
@@ -23,7 +23,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { hasInvalidTaskTitleCharacters, TASK_SPRINT_NAME_MAX_LENGTH, TASK_TITLE_CHARACTERS_ERROR } from "@/lib/text-validation"
 import { PriorityIcon } from "../../components/priority-icon"
-import { assigneeOptions, getAssigneeOption } from "../types"
+import { AssigneeCombobox } from "./assignee-combobox"
 
 const TASK_DESCRIPTION_MAX_LENGTH = 255
 
@@ -43,7 +42,7 @@ type CreateWorkItemDialogProps = {
   startDate?: Date
   dueDate?: Date
   description: string
-  assigneeId?: string | null
+  assigneeIds?: string[]
   priority?: "Low" | "Medium" | "High"
   chapterNumber?: number | null
   requiresChapter?: boolean
@@ -54,7 +53,7 @@ type CreateWorkItemDialogProps = {
   onStartDateChange: (value: Date | undefined) => void
   onDueDateChange: (value: Date | undefined) => void
   onDescriptionChange: (value: string) => void
-  onAssigneeChange?: (value: string | null) => void
+  onAssigneeChange?: (value: string[]) => void
   onPriorityChange?: (value: "Low" | "Medium" | "High") => void
   onChapterChange?: (value: number) => void
   isSubmitting?: boolean
@@ -69,7 +68,7 @@ export function CreateWorkItemDialog({
   startDate,
   dueDate,
   description,
-  assigneeId = null,
+  assigneeIds = [],
   priority = "Medium",
   chapterNumber = null,
   requiresChapter = true,
@@ -112,7 +111,6 @@ export function CreateWorkItemDialog({
   }, [open])
 
   const isSubtaskMode = mode === "subtask"
-  const selectedAssignee = getAssigneeOption(assigneeId)
   const normalizedDescription = description.slice(0, TASK_DESCRIPTION_MAX_LENGTH)
 
   return (
@@ -256,81 +254,9 @@ export function CreateWorkItemDialog({
               <div className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_120px]">
                 <div className="min-w-0 space-y-1">
                   <Label className="text-slate-900 dark:text-slate-100">
-                    Assign
+                    Assignees
                   </Label>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="!h-8 !min-h-8 w-full justify-between rounded-[2px] border-slate-200 bg-white px-2 py-0 text-left text-sm font-normal leading-none text-slate-900 dark:border-[var(--border)] dark:bg-[var(--card)] dark:text-slate-100"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          {selectedAssignee ? (
-                            <Avatar name={selectedAssignee.name} userId={selectedAssignee.id} className="h-6 w-6">
-                              <AvatarFallback className="text-[9px]">
-                                {selectedAssignee.initials ?? "A"}
-                              </AvatarFallback>
-                            </Avatar>
-                          ) : (
-                            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-white dark:border-[var(--input)] dark:bg-[var(--card)]">
-                              <UserRound className="h-3.5 w-3.5 text-slate-500 dark:text-slate-300" />
-                            </span>
-                          )}
-                          <span className="truncate">
-                            {selectedAssignee?.name ?? "Unassigned"}
-                          </span>
-                        </span>
-                        <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="start"
-                      className="w-[var(--radix-dropdown-menu-trigger-width)] border-slate-200 bg-white text-slate-700 dark:border-[var(--border)] dark:bg-[var(--card)] dark:text-slate-200"
-                    >
-                      <DropdownMenuItem
-                        className={
-                          !assigneeId
-                            ? "bg-slate-100 text-slate-900 dark:bg-[var(--surface-hover)] dark:text-slate-100"
-                            : undefined
-                        }
-                        onSelect={() => onAssigneeChange?.(null)}
-                      >
-                        <span className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white dark:border-[var(--input)] dark:bg-[var(--card)]">
-                          <UserRound className="h-3.5 w-3.5 text-slate-500 dark:text-slate-300" />
-                        </span>
-                        <span className="flex-1">Unassigned</span>
-                        <Check className={cn("h-4 w-4", !assigneeId ? "opacity-100" : "opacity-0")} />
-                      </DropdownMenuItem>
-                      {assigneeOptions.map((option) => (
-                        <DropdownMenuItem
-                          key={option.id}
-                          className={
-                            assigneeId === option.id
-                              ? "bg-slate-100 text-slate-900 dark:bg-[var(--surface-hover)] dark:text-slate-100"
-                              : undefined
-                          }
-                          onSelect={() => onAssigneeChange?.(option.id)}
-                        >
-                          <Avatar name={option.name} userId={option.id} className="h-7 w-7">
-                            <AvatarFallback className="text-[9px]">
-                              {option.initials ?? "A"}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate">{option.name}</span>
-                            {option.email ? (
-                              <span className="block truncate text-[10px] text-slate-500 dark:text-slate-400">
-                                {option.email}
-                              </span>
-                            ) : null}
-                          </span>
-                          <Check className={cn("h-4 w-4", assigneeId === option.id ? "opacity-100" : "opacity-0")} />
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <AssigneeCombobox value={assigneeIds} onChange={(ids) => onAssigneeChange?.(ids)} showNames />
                 </div>
 
                 <div className="min-w-0 space-y-1">

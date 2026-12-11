@@ -1,3 +1,5 @@
+import { createNotification } from "@/lib/server-notification-repository"
+import { parseTaskAssigneeIds, taskAssigneeIds } from "@/lib/task-assignees"
 import { isAssignedCoordinator } from "@/lib/server-coordinator-assignments"
 import { getProjectWorkflow } from "@/lib/server-project-workflow"
 import { canAccessTask } from "@/lib/server-project-access"
@@ -63,8 +65,11 @@ export async function POST(
       startDate?: string | null
       dueDate?: string | null
       status?: string
+      assigneeIds?: unknown
       assigneeId?: string | null
     }
+    const assigneeIds = parseTaskAssigneeIds(body)
+    if (!assigneeIds) return NextResponse.json({ error: "Select valid task assignees." }, { status: 400 })
 
     const rawTitle = body.title?.trim()
     const title = rawTitle ? stripEmoji(rawTitle).trim() : rawTitle
@@ -105,7 +110,7 @@ export async function POST(
         dueDate: normalizeOptionalDate(body.dueDate),
         status,
         checked: false,
-        assigneeId: body.assigneeId ?? null,
+        assigneeId: assigneeIds[0] ?? null, assigneeIds,
         createdByName: user.name,
       },
       user.id
@@ -132,11 +137,20 @@ export async function POST(
       )
     }
 
+    await Promise.all(taskAssigneeIds(persistedItem).map((recipientUserId) => createNotification({
+      recipientUserId, actorUserId: user.id, projectId, backlogItemId: persistedItem.id,
+      type: "task_assigned", notifyActor: true, title: "New subtask assigned", message: persistedItem.title,
+      href: `/dashboard/board?taskId=${encodeURIComponent(persistedItem.id)}`,
+      dedupeKey: `task-assigned:${persistedItem.id}:${recipientUserId}`,
+    })))
     revalidateTag("backlog-items", "max")
     revalidateTag("backlog-comments", "max")
 
     return NextResponse.json({ item: persistedItem }, { status: 201 })
   } catch (error) {
+    if (typeof error === "object" && error && "constraint" in error && error.constraint === "task_assignees_project_members") {
+      return NextResponse.json({ error: "Choose student members of this project." }, { status: 400 })
+    }
     if (error instanceof BacklogDateRangeError) {
       return NextResponse.json({ error: error.message }, { status: 400 })
     }

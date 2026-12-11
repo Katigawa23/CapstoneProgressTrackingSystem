@@ -5,6 +5,8 @@ import { getDb } from "@/lib/server-db"
 import { listProjects } from "@/lib/server-project-repository"
 import { getUserScopedProjectCookieKey, PROJECT_COOKIE_KEY } from "@/lib/projects"
 import { hasAuthorizedStudentAccess } from "@/lib/server-authorized-students"
+import { eligibleNotification } from "@/lib/announcement-access-sql"
+import { ensureAnnouncementAccessSchema } from "@/lib/server-announcements"
 
 export const dynamic = "force-dynamic"
 
@@ -26,9 +28,11 @@ export async function GET(request: Request) {
   }
   if (user.role === "faculty" && (await getFacultyAccessState(user.id)).status !== "approved") return NextResponse.redirect(new URL("/faculty-verification", url.origin))
   if (user.role === "student" && !await hasAuthorizedStudentAccess(user)) return NextResponse.redirect(new URL("/student-access-restricted", url.origin))
+  await ensureAnnouncementAccessSchema()
   const result = await getDb().query<{ project_id: string | null; backlog_item_id: string | null; type: string; href: string }>(
-    "select project_id, backlog_item_id, type, href from notifications where id = $1 and recipient_user_id = $2",
-    [notificationId, user.id]
+    `select project_id, backlog_item_id, type, href from notifications n
+     where recipient_user_id = $1 and id = $2 and ${eligibleNotification}`,
+    [user.id, notificationId]
   )
   const notification = result.rows[0]
   if (notification?.type.startsWith("verification_") &&

@@ -1,3 +1,4 @@
+import { taskAssigneeIds } from "@/lib/task-assignees"
 import { canTransitionTaskStatus } from "@/lib/task-status-transitions"
 import { useContext } from "react"
 import { ProjectWorkflowContext } from "@/lib/project-workflow-client"
@@ -15,7 +16,6 @@ import {
   GitFork,
   MessageSquareMore,
   MoreHorizontal,
-  UserRound,
 } from "lucide-react"
 
 import {
@@ -34,10 +34,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 
 import { AssigneeCombobox } from "../backlog/components/assignee-combobox"
-import { assigneeOptions } from "../backlog/types"
 import { getBoardColumns } from "../constants"
 import { PriorityBadge } from "./task-state-badges"
 import type { TodoItem } from "../types"
@@ -52,7 +50,7 @@ type DashboardTaskCardProps = {
   canArchive?: boolean
   canEditAssignee?: boolean
   onStatusChange: (todoId: string, nextStatus: TodoItem["status"]) => void
-  onAssigneeChange: (todoId: string, assigneeId: string | null) => void
+  onAssigneeChange: (todoId: string, assigneeId: string[]) => void
   onOpen: (todo: TodoItem, target?: "default" | "comments") => void
   onArchive: (todo: TodoItem) => void | Promise<void>
   draggableProvided?: DraggableProvided
@@ -174,51 +172,7 @@ export function DashboardTaskCard({
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             ) : null}
-            {canEditAssignee ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <UserRound className="h-4 w-4" />
-                    Assignee
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-56 border-slate-200 bg-white text-slate-700 dark:border-[var(--border)] dark:bg-[var(--card)] dark:text-slate-200">
-                    <DropdownMenuItem
-                      className={
-                        !todo.assigneeId
-                          ? "bg-slate-100 text-slate-900 dark:bg-[var(--surface-hover)] dark:text-slate-100"
-                          : undefined
-                      }
-                      onSelect={() => onAssigneeChange(todo.id, null)}
-                    >
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white dark:border-[var(--input)] dark:bg-[var(--card)]">
-                        <UserRound className="h-3.5 w-3.5 text-slate-500 dark:text-slate-300" />
-                      </span>
-                      <span className="flex-1">Unassigned</span>
-                    </DropdownMenuItem>
-                    {assigneeOptions.map((option) => (
-                      <DropdownMenuItem
-                        key={option.id}
-                        className={
-                          todo.assigneeId === option.id
-                            ? "bg-slate-100 text-slate-900 dark:bg-[var(--surface-hover)] dark:text-slate-100"
-                            : undefined
-                        }
-                        onSelect={() => onAssigneeChange(todo.id, option.id)}
-                      >
-                        <Avatar name={option.name} userId={option.id} className="h-7 w-7">
-                          <AvatarFallback className="text-[9px]">
-                            {option.initials ?? "A"}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="flex-1 truncate">{option.name}</span>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              </>
-            ) : null}
-            {canAccessComments ? (
+                        {canAccessComments ? (
             <DropdownMenuItem onSelect={() => onOpen(todo, "comments")}>
               <MessageCirclePlus className="h-4 w-4" />
               Add Comment
@@ -281,7 +235,7 @@ export function DashboardTaskCard({
           <PriorityBadge priority={todo.priority} iconOnly />
 
           <AssigneeCombobox
-            value={todo.assigneeId}
+            value={taskAssigneeIds(todo)}
             disabled={!canEditAssignee}
             onChange={(assigneeId) => onAssigneeChange(todo.id, assigneeId)}
             className="h-5 w-5 rounded-full border-slate-200 bg-transparent p-0 transition-[background-color,border-color,transform] duration-200 hover:scale-105 hover:bg-slate-100 dark:border-[var(--input)] dark:bg-[var(--card)] dark:hover:bg-[var(--surface-hover)]"

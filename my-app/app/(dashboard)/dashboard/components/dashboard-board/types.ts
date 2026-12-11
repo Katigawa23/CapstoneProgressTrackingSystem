@@ -38,7 +38,7 @@ export type DashboardBoardProps = {
     targetTodoId: string | null,
     nextStatus: TodoItem["status"]
   ) => Promise<void>
-  onAssigneeChange: (todoId: string, assigneeId: string | null) => void
+  onAssigneeChange: (todoId: string, assigneeId: string[]) => void
   onTodoUpdate: (todoId: string, updates: Partial<TodoItem>) => void
   onCreateSubtask: (
     parentTodo: TodoItem,

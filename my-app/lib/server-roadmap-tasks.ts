@@ -24,13 +24,16 @@ export async function loadRoadmapTasks(projectId: string, userId: string): Promi
   try {
     await ensureWeeklyJournalSchema()
     const { rows } = await getDb().query<{ id: string; assigneeName: string | null; completedAt: Date | null }>(`
-      select b.id, u.name as "assigneeName", max(e.occurred_at) as "completedAt"
+      select b.id, assigned.names as "assigneeName", max(e.occurred_at) as "completedAt"
       from backlog b
-      left join users u on u.microsoft_user_id=b.assignee_id
+      left join lateral (
+        select string_agg(u.name, ', ' order by u.name) as names
+        from task_assignees a join users u on u.microsoft_user_id=a.user_id where a.task_id=b.id
+      ) assigned on true
       left join task_activity_events e on e.project_id=b.project_id and e.backlog_item_id=b.id
         and e.event_type='status' and e.new_value='completed'
       where b.project_id=$1 and b.id=any($2::uuid[])
-      group by b.id,u.name
+      group by b.id,assigned.names
     `, [projectId, tasks.map(({ id }) => id)])
     const details = new Map(rows.map(({ id, assigneeName, completedAt }) => [
       id, { assigneeName, completedAt: completedAt?.toISOString() ?? null },

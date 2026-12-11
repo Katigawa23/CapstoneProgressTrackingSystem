@@ -5,7 +5,8 @@ export const MAX_FINAL_PDF_BYTES = 4 * 1024 * 1024
 export function finalProjectType(value: string) {
   if (isCapstoneProject(value)) return "Capstone"
   if (value.trim().toLowerCase() === "thesis") return "Thesis"
-  return null
+  if (value.trim().toLowerCase() === "research") return "Research"
+  return value.trim() || null
 }
 
 export function parseSystemUrl(value: string) {
@@ -26,10 +27,12 @@ export const finalMaterialStatuses = {
 
 export type FinalProject = {
   id: string
+  syTerm?: string | null
   title: string
   keywords?: string[]
   abstract?: string | null
-  type: "Thesis" | "Capstone"
+  type: string
+  groupTypeLabel?: string | null
   year: number
   members: string[]
   advisers: string[]
